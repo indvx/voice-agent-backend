@@ -21,6 +21,8 @@ async def home():
 
 @app.websocket("/ws")
 async def exotel_websocket(websocket: WebSocket):
+    await websocket.accept()
+
     try:
         transport_type, call_data = await parse_telephony_websocket(websocket)
 
