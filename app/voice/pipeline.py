@@ -14,6 +14,8 @@ from pipecat.processors.audio.vad_processor import VADProcessor
 from pipecat.services.groq.llm import GroqLLMService
 from pipecat.services.groq.stt import GroqSTTService
 from pipecat.services.groq.tts import GroqTTSService
+from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
+from pipecat.services.deepgram.flux.tts import DeepgramFluxTTSService
 from pipecat.serializers.exotel import ExotelFrameSerializer
 from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketTransport,
