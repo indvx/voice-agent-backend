@@ -5,7 +5,8 @@ pipecat-ai[deepgram]
 pipecat-ai[elevenlabs]
 pipecat-ai[groq]
 sqlalchemy
-psycopg2-binary
+psycopg-binary
 pydantic
 pydantic-settings
 python-dotenv
+alembic
