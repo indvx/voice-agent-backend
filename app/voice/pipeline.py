@@ -53,7 +53,21 @@ async def run_voice_pipeline(websocket, call_data):
         vad_analyzer=SileroVADAnalyzer()
     )
 
-    speech_to_text = GroqSTTService(api_key=settings.api_key)
+    # speech_to_text = GroqSTTService(api_key=settings.api_key)
+    speech_to_text = DeepgramFluxSTTService(
+        api_key=settings.deepgram_api_key,
+        enable_eager_end_of_turn=True,
+        settings=DeepgramFluxSTTService.Settings(
+            min_confidence=0.3,
+        ),
+    )
+
+    text_to_speech = DeepgramFluxTTSService(
+        api_key=settings.deepgram_api_key,
+        settings=DeepgramFluxTTSService.Settings(
+            voice=settings.voice,
+        ),
+    )
 
     llm = GroqLLMService(
         api_key=settings.api_key,
@@ -62,18 +76,23 @@ async def run_voice_pipeline(websocket, call_data):
         ),
     )
 
-    text_to_speech = GroqTTSService(
-        api_key=settings.api_key,
-        settings=GroqTTSService.Settings(
-            voice=settings.voice
-        ),
+    # text_to_speech = GroqTTSService(
+    #     api_key=settings.api_key,
+    #     settings=GroqTTSService.Settings(
+    #         voice=settings.voice
+    #     ),
+    # )
+
+    llm_context = LLMContext(
+        [
+            {
+                "role": "system", 
+                "content": SYSTEM_PROMPT
+            }
+        ]
     )
 
-    context = LLMContext(
-        [{"role": "system", "content": SYSTEM_PROMPT}]
-    )
-
-    context_pair = LLMContextAggregatorPair(context)
+    context_pair = LLMContextAggregatorPair(llm_context)
 
     pipeline = Pipeline(
         [

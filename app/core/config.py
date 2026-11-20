@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     api_key: str
     model_name: str
     voice: str
+    deepgram_api_key: Optional[str]
 
     model_config = SettingsConfigDict(
         env_file=".env",
