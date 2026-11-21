@@ -32,7 +32,9 @@ class VoiceBot:
                 audio_in_sample_rate=8000,
                 audio_out_sample_rate=8000,
             ),
-            app_resources={"customer_id": self.customer.id},
+            app_resources={
+                "customer_id": self.customer.id if self.customer else None,
+            },
         )
 
         # Register event handlers

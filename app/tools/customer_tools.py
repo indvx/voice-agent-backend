@@ -51,7 +51,7 @@ async def update_customer_information(
         db.close()
 
 # Get the current customer's saved information.
-def get_customer_information(
+async def get_customer_information(
     params: FunctionCallParams,
 ):
     customer_id = params.app_resources.get("customer_id")
@@ -80,7 +80,7 @@ def get_customer_information(
         db.close()
 
 # Check which customer details are missing.
-def check_missing_customer_details(
+async def check_missing_customer_details(
     params: FunctionCallParams,
 ):
     customer_id = params.app_resources.get("customer_id")

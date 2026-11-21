@@ -13,7 +13,11 @@ from pipecat.services.deepgram.flux.tts import DeepgramFluxTTSService
 
 from core.config import settings
 from voice.prompts import SYSTEM_PROMPT
-
+from tools.customer_tools import (
+    get_customer_information,
+    check_missing_customer_details,
+    update_customer_information,
+)
 logger = logging.getLogger(__name__)
 
 
@@ -60,7 +64,12 @@ class VoicePipeline:
                     "role": "system",
                     "content": SYSTEM_PROMPT,
                 }
-            ]
+            ],
+            tools=[
+                get_customer_information,
+                check_missing_customer_details,
+                update_customer_information,
+            ],
         )
 
         context_pair = LLMContextAggregatorPair(self.context)
