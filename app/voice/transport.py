@@ -11,7 +11,7 @@ class VoiceTransport:
         self.websocket = websocket
         self.call_data = call_data
 
-    def create_transport(self):
+    def create(self):
         serializer = ExotelFrameSerializer(
             stream_sid=self.call_data["stream_id"],
             call_sid=self.call_data["call_id"],
