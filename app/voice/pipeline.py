@@ -34,13 +34,11 @@ SYSTEM_PROMPT = (
 
 async def run_voice_pipeline(websocket, call_data):
 
-    # Configure Exotel serializer
     serializer = ExotelFrameSerializer(
         stream_sid=call_data["stream_id"],
         call_sid=call_data["call_id"],
     )
 
-    # Configure WebSocket transport
     transport = FastAPIWebsocketTransport(
         websocket=websocket,
         params=FastAPIWebsocketParams(
