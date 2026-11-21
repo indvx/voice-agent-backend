@@ -18,9 +18,6 @@ class CallService:
         self.db = db
         self.customer_service = CustomerService(db)
 
-    def __del__(self):
-        self.db.close()
-
     def create_call(
         self,
         customer_id: uuid.UUID,

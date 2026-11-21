@@ -14,9 +14,6 @@ class CustomerService:
     def __init__(self, db: Session):
         self.db = db
     
-    def __del__(self):
-        self.db.close()
-
     def get_by_id(self, customer_id: uuid.UUID) -> Optional[Customer]:
         return customer_crud.get_customer_by_id(self.db, customer_id)
 
@@ -64,3 +61,30 @@ class CustomerService:
 
     def delete(self, customer: Customer) -> Customer:
         return customer_crud.delete_customer(self.db, customer)
+
+    def update_customer_details(
+        self,
+        customer_id: uuid.UUID,
+        name: Optional[str] = None,
+        email: Optional[str] = None,
+    ) -> Optional[Customer]:
+        customer = self.get_by_id(customer_id)
+
+        if not customer:
+            logger.warning("Customer not found: %s", customer_id)
+            return None
+
+        if name is not None:
+            name = name.strip()
+            if not name:
+                raise ValueError("Customer name cannot be empty")
+
+            customer.name = name
+
+        if email is not None:
+            email = email.strip().lower()
+            if not email:
+                raise ValueError("Customer email cannot be empty")
+            customer.email = email
+
+        return self.update(customer)

@@ -8,9 +8,9 @@ from pipecat.runner.utils import parse_telephony_websocket
 from core.database import get_db
 from enumeration.calls import CallStatus
 from services.call_service import CallService
-from voice.pipeline import run_voice_pipeline
 from sqlalchemy.orm import Session
 import typing as t
+from voice.bot import VoiceBot
 
 load_dotenv()
 
@@ -45,13 +45,10 @@ async def websocket(
         logger.info("Incoming call: %s", call_sid)
 
         customer, call = call_service.handle_call_start(call_data)
-
-        await run_voice_pipeline(
-            websocket=websocket,
-            call_data=call_data,
-            customer=customer,
-        )
-
+        
+        bot = VoiceBot(websocket=websocket, call_data=call_data, customer=customer)
+        await bot.run()
+        
         call_status = CallStatus.COMPLETED
 
     except WebSocketDisconnect:
