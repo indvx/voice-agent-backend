@@ -5,6 +5,7 @@ pipecat-ai[deepgram]
 pipecat-ai[elevenlabs]
 pipecat-ai[groq]
 sqlalchemy
+psycopg
 psycopg-binary
 pydantic
 pydantic-settings
