@@ -30,6 +30,7 @@ async def websocket(
 ):
     await websocket.accept()
     call_sid = None
+    call_status = CallStatus.FAILED
     call_service = CallService(db)
 
     try:
@@ -45,26 +46,30 @@ async def websocket(
 
         customer, call = call_service.handle_call_start(call_data)
 
+        await run_voice_pipeline(
+            websocket=websocket,
+            call_data=call_data,
+            customer=customer,
+        )
+
         call_status = CallStatus.COMPLETED
-        try:
-            await run_voice_pipeline(
-                websocket=websocket,
-                call_data=call_data,
-                customer=customer,
-            )
-        except Exception:
-            call_status = CallStatus.FAILED
-            raise
 
     except WebSocketDisconnect:
-        logger.info("call disconnected: %s", call_sid)
+        logger.info("WebSocket disconnected: %s", call_sid)
+        call_status = CallStatus.COMPLETED
 
     except Exception:
         logger.exception("Error while processing call: %s", call_sid)
+        call_status = CallStatus.FAILED
 
     finally:
+        logger.info("Starting call finalization: %s", call_sid)
         if call_sid:
             try:
-                call_service.handle_call_end(call_sid, status=call_status)
+                call = call_service.handle_call_end(call_sid, status=call_status)
+                if call:
+                    logger.info("Call finalized successfully: %s", call_sid)
+                else:
+                    logger.warning("Call record not found for SID: %s", call_sid)
             except Exception:
-                logger.exception("Failed to finalize call record for sid=%s", call_sid)
+                logger.exception("Failed to finalize call: %s", call_sid)
