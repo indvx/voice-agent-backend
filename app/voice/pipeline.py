@@ -72,7 +72,7 @@ async def run_voice_pipeline(websocket, call_data):
     )
 
     llm = GroqLLMService(
-        api_key=settings.api_key,
+        api_key=settings.llm_api_key,
         settings=GroqLLMService.Settings(
             model=settings.model_name
         ),
