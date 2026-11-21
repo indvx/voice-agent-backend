@@ -32,7 +32,7 @@ SYSTEM_PROMPT = (
 )
 
 
-async def run_voice_pipeline(websocket, call_data):
+async def run_voice_pipeline(websocket, call_data, customer=None):
 
     serializer = ExotelFrameSerializer(
         stream_sid=call_data["stream_id"],
@@ -135,8 +135,12 @@ async def run_voice_pipeline(websocket, call_data):
         call_data["call_id"],
     )
 
-    await worker.queue_frame(
-        TTSSpeakFrame("Hello! How can I help you today?")
+    greeting = (
+        f"Hello {customer.name}! How can I help you today?"
+        if customer and customer.name
+        else "Hello! How can I help you today?"
     )
+
+    await worker.queue_frame(TTSSpeakFrame(greeting))
 
     await runner.run()

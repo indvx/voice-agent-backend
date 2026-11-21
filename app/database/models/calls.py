@@ -1,0 +1,51 @@
+from datetime import datetime
+import uuid
+from sqlalchemy import Column, DateTime, Enum, ForeignKey, Integer, String, Uuid
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+
+from core.database import Base
+from enumeration.calls import CallDirection, CallStatus
+
+
+class Calls(Base):
+    __tablename__ = "calls"
+
+    id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    customer_id = Column(Uuid(as_uuid=True), ForeignKey("customers.id"), nullable=False, index=True)
+    exotel_call_sid = Column(String, nullable=False, unique=True, index=True)
+    call_direction = Column(
+        Enum(CallDirection, name="call_direction", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+        default=CallDirection.INBOUND,
+    )
+    from_number = Column(String, nullable=False)
+    to_number = Column(String, nullable=False)
+    call_status = Column(
+        Enum(CallStatus, name="call_status", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+        default=CallStatus.INITIATED,
+    )
+    start_time = Column(
+        DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        server_default=func.now(),
+    )
+    end_time = Column(DateTime, nullable=True)
+    duration = Column(Integer, nullable=True)
+    created_at = Column(
+        DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        server_default=func.now(),
+    )
+    updated_at = Column(
+        DateTime,
+        nullable=False,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+        server_default=func.now(),
+    )
+
+    customer = relationship("Customer", back_populates="calls")

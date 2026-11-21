@@ -1,12 +1,16 @@
-import os
 import logging
+import os
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Depends
 from pipecat.runner.utils import parse_telephony_websocket
 
+from core.database import get_db
+from enumeration.calls import CallStatus
+from services.call_service import CallService
 from voice.pipeline import run_voice_pipeline
+from sqlalchemy.orm import Session
+import typing as t
 
 load_dotenv()
 
@@ -20,8 +24,13 @@ async def home():
 
 
 @app.websocket("/ws")
-async def exotel_websocket(websocket: WebSocket):
+async def websocket(
+    websocket: WebSocket,
+    db: Session = Depends(get_db)
+):
     await websocket.accept()
+    call_sid = None
+    call_service = CallService(db)
 
     try:
         transport_type, call_data = await parse_telephony_websocket(websocket)
@@ -31,15 +40,31 @@ async def exotel_websocket(websocket: WebSocket):
             await websocket.close(code=1003)
             return
 
-        logger.info("Incoming Exotel call: %s", call_data["call_id"])
+        call_sid = call_data.get("call_id") or call_data.get("call_sid")
+        logger.info("Incoming call: %s", call_sid)
 
-        await run_voice_pipeline(
-            websocket=websocket,
-            call_data=call_data,
-        )
+        customer, call = call_service.handle_call_start(call_data)
+
+        call_status = CallStatus.COMPLETED
+        try:
+            await run_voice_pipeline(
+                websocket=websocket,
+                call_data=call_data,
+                customer=customer,
+            )
+        except Exception:
+            call_status = CallStatus.FAILED
+            raise
 
     except WebSocketDisconnect:
-        logger.info("Exotel call disconnected")
+        logger.info("call disconnected: %s", call_sid)
 
     except Exception:
-        logger.exception("Error while processing Exotel call")
+        logger.exception("Error while processing call: %s", call_sid)
+
+    finally:
+        if call_sid:
+            try:
+                call_service.handle_call_end(call_sid, status=call_status)
+            except Exception:
+                logger.exception("Failed to finalize call record for sid=%s", call_sid)
