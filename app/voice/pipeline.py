@@ -8,6 +8,8 @@ from pipecat.processors.aggregators.llm_response_universal import (
 )
 from pipecat.processors.audio.vad_processor import VADProcessor
 from pipecat.services.groq.llm import GroqLLMService
+# from pipecat.services.groq.stt import GroqSTTService
+# from pipecat.services.groq.tts import GroqTTSService
 from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
 from pipecat.services.deepgram.flux.tts import DeepgramFluxTTSService
 
@@ -36,6 +38,7 @@ class VoicePipeline:
             vad_analyzer=SileroVADAnalyzer()
         )
 
+        # self.stt = GroqSTTService(api_key=settings.llm_api_key)
         self.stt = DeepgramFluxSTTService(
             api_key=settings.deepgram_api_key,
             enable_eager_end_of_turn=True,
@@ -44,6 +47,12 @@ class VoicePipeline:
             ),
         )
 
+        # self.tts = GroqTTSService(
+        #     api_key=settings.llm_api_key,
+        #     settings=GroqTTSService.Settings(
+        #         voice=settings.voice
+        #     ),
+        # )
         self.tts = DeepgramFluxTTSService(
             api_key=settings.deepgram_api_key,
             settings=DeepgramFluxTTSService.Settings(

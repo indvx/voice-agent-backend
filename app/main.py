@@ -47,7 +47,10 @@ async def websocket(
         customer, call = call_service.handle_call_start(call_data)
         
         bot = VoiceBot(websocket=websocket, call_data=call_data, customer=customer)
+        
+        logger.info("Before starting voice bot")
         await bot.run()
+        logger.info("Voice bot finished")
         
         call_status = CallStatus.COMPLETED
 
