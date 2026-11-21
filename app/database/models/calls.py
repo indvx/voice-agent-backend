@@ -5,7 +5,7 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from core.database import Base
-from enumeration.calls import CallDirection, CallStatus
+from enumeration.calls import CallDirection, CallStatus, Telephony
 
 
 class Calls(Base):
@@ -13,7 +13,13 @@ class Calls(Base):
 
     id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     customer_id = Column(Uuid(as_uuid=True), ForeignKey("customers.id"), nullable=False, index=True)
-    exotel_call_sid = Column(String, nullable=False, unique=True, index=True)
+    call_sid = Column(String, nullable=False, unique=True, index=True)
+    telephony = Column(
+        Enum(Telephony, name="telephony", values_callable=lambda x: [e.value for e in x]),
+        nullable=False,
+        default=Telephony.EXOTEL,
+        server_default=Telephony.EXOTEL.value,
+    )
     call_direction = Column(
         Enum(CallDirection, name="call_direction", values_callable=lambda x: [e.value for e in x]),
         nullable=False,

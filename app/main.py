@@ -11,12 +11,16 @@ from services.call_service import CallService
 from sqlalchemy.orm import Session
 import typing as t
 from voice.bot import VoiceBot
+from api.v1.customers import router as customers_router
+from api.v1.calls import router as calls_router
 
 load_dotenv()
 
 app = FastAPI()
 logger = logging.getLogger(__name__)
 
+app.include_router(customers_router, prefix="/api/v1")
+app.include_router(calls_router, prefix="/api/v1")
 
 @app.get("/")
 async def home():
