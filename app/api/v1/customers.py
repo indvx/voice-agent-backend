@@ -55,10 +55,23 @@ def create_customer(
     summary="Get all customers",
 )
 def get_all_customers(
+    search_query: str = Query(None, description="Search query for customer name or phone number"),
+    customer_id: UUID = Query(None, description="Customer ID"),
+    sort_by: str = Query("created_at", description="Field to sort by"),
+    sort_order: Literal["asc", "desc"] = Query("desc", description="Sort order (asc or desc)"),
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     customer_service = CustomerService(db)
-    return customer_service.get_all()
+    return customer_service.get_all(
+        search_query=search_query,
+        customer_id=customer_id,
+        sort_by=sort_by,
+        sort_order=sort_order,
+        page=page,
+        limit=limit,
+    )
 
 
 @router.get(

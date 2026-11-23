@@ -23,8 +23,24 @@ class CustomerService:
     def get_by_email(self, email: str) -> Optional[Customer]:
         return customer_crud.get_customer_by_email(self.db, email)
 
-    def get_all(self) -> list[Customer]:
-        return customer_crud.get_all_customers(self.db)
+    def get_all(
+        self, 
+        search_query: str = None, 
+        customer_id: uuid.UUID = None, 
+        sort_by: str = None, 
+        sort_order: str = None, 
+        page: int = 1, 
+        limit: int = 10
+    ) -> list[Customer]:
+        return customer_crud.get_all_customers(
+            self.db, 
+            search_query=search_query, 
+            customer_id=customer_id, 
+            sort_by=sort_by, 
+            sort_order=sort_order, 
+            page=page, 
+            limit=limit
+        )
 
     def create(
         self,
