@@ -142,8 +142,11 @@ class CallService:
         if not call:
             raise ResourceNotFoundError(f"Call with SID {call_sid} not found")
         
+        end_time = call.start_time + timedelta(seconds=float(duration))
+        
         call.call_status = status
         call.duration = duration
         call.recording_url = recording_url
+        call.end_time = end_time
         call = self.update(call)
         return call
