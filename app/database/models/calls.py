@@ -40,6 +40,7 @@ class Calls(Base):
     )
     end_time = Column(DateTime, nullable=True)
     duration = Column(Integer, nullable=True)
+    recording_url = Column(String, nullable=True)
     created_at = Column(
         DateTime,
         nullable=False,
