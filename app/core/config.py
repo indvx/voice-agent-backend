@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     llm_api_key: str
     model_name: str
     voice: str
-    deepgram_api_key: Optional[str]
+    deepgram_api_key: Optional[str] = None
 
     database_url: str
 

@@ -89,7 +89,7 @@ def list_calls(
 @router.get(
     "/sid/{call_sid:str}",
     response_model=CallResponse,
-    summary="Get call by Exotel SID",
+    summary="Get call by SID",
 )
 def get_call_by_sid(
     call_sid: str,
