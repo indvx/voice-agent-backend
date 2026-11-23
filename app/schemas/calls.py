@@ -18,18 +18,19 @@ class Customer(BaseModel):
 
 class CreateCall(BaseModel):
     customer_id: UUID
-    call_sid: str
+    call_sid: str = Field(..., min_length=1, description="Telephony call SID")
     telephony: Optional[Telephony] = Telephony.EXOTEL
-    from_number: str
-    to_number: str
+    from_number: str = Field(..., min_length=1, description="Caller phone number")
+    to_number: str = Field(..., min_length=1, description="Destination phone number")
     call_direction: Optional[CallDirection] = CallDirection.INBOUND
     call_status: Optional[CallStatus] = CallStatus.INITIATED
-
+    recording_url: Optional[str] = None
 
 class UpdateCall(BaseModel):
     call_status: Optional[CallStatus] = None
     end_time: Optional[datetime] = None
-    duration: Optional[int] = None
+    duration: Optional[int] = Field(None, ge=0, description="Call duration in seconds")
+    recording_url: Optional[str] = None
 
 
 class Call(BaseModel):
@@ -46,6 +47,7 @@ class Call(BaseModel):
     duration: Optional[int] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    recording_url: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

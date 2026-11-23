@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 from typing import Optional
 import uuid
@@ -82,17 +82,6 @@ class CallService:
             telephony=telephony,
         )
 
-    def end_call(
-        self,
-        call_sid: str,
-        call_status: CallStatus = CallStatus.COMPLETED,
-    ) -> Optional[Calls]:
-        return call_crud.end_call(
-            db=self.db,
-            call_sid=call_sid,
-            call_status=call_status,
-        )
-
     def update(self, call: Calls) -> Calls:
         return call_crud.update_call(self.db, call)
 
@@ -146,18 +135,18 @@ class CallService:
         self,
         call_sid: str,
         status: CallStatus = CallStatus.COMPLETED,
+        duration: int = 0,
+        recording_url: str = "",
     ) -> Optional[Calls]:
-        call = self.end_call(call_sid, call_status=status)
-        if call:
-            status_val = (
-                call.call_status.value
-                if hasattr(call.call_status, "value")
-                else call.call_status
-            )
-            logger.info(
-                "Finalized call sid=%s, duration=%ss, status=%s",
-                call_sid,
-                call.duration,
-                status_val,
-            )
+        call = self.get_by_sid(call_sid)
+        if not call:
+            raise ResourceNotFoundError(f"Call with SID {call_sid} not found")
+        
+        end_time = call.start_time + timedelta(seconds=float(duration))
+        
+        call.call_status = status
+        call.duration = duration
+        call.recording_url = recording_url
+        call.end_time = end_time
+        call = self.update(call)
         return call
