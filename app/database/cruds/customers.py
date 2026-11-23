@@ -1,11 +1,13 @@
+import logging
 from typing import Optional
 import uuid
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database.models.customers import Customer
 
-#Create a new customer.
+# Create a new customer.
 def create_customer(
     db: Session,
     phone_number: str,
@@ -18,7 +20,11 @@ def create_customer(
         email=email,
     )
     db.add(customer)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
     db.refresh(customer)
     return customer
 
@@ -69,23 +75,22 @@ def get_all_customers(
     if customer_id:
         query = query.filter(Customer.id == customer_id)
 
-    #filter by sort_by.
+    # Filter by sort_by with strict column whitelist validation
     if sort_by:
-        #check if sort_by is valid
-        if sort_by not in Customer.__dict__:
-            print(f"Warning: Invalid sort_by field: {sort_by} - using 'created_at' instead the valid fields are {Customer.__dict__.keys()}")
-            sort_by = "created_at"
+        sort_by = sort_by.strip()
+        if sort_by not in Customer.__table__.c.keys():
+            raise ValueError(
+                f"Invalid sort_by field: '{sort_by}'. Allowed fields are: {Customer.__table__.c.keys()}"
+            )
         if sort_order == "desc":
             query = query.order_by(getattr(Customer, sort_by).desc())
         else:
             query = query.order_by(getattr(Customer, sort_by))
     
-    #Filter by page and limit.
+    # Filter by page and limit
     if page:
-        #check if page and limit are valid.
         if page <= 0:
             page = 1
-        
         if limit <= 0:
             limit = 10
         query = query.offset((page - 1) * limit)
@@ -93,21 +98,29 @@ def get_all_customers(
     query = query.limit(limit)
     return query.all()
 
-#Update a customer.
+# Update a customer
 def update_customer(
     db: Session,
     customer: Customer
 ) -> Customer:
     db.add(customer)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
     db.refresh(customer)
     return customer
 
-#Delete a customer.
+# Delete a customer
 def delete_customer(
     db: Session,
     customer: Customer
 ) -> Customer:
     db.delete(customer)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
     return customer

@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 import uuid
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database.models.calls import Calls
@@ -30,7 +31,11 @@ def create_call(
         start_time=datetime.utcnow(),
     )
     db.add(call)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
     db.refresh(call)
     return call
 
@@ -55,6 +60,13 @@ def get_all_calls(
     telephony: Optional[Telephony] = None,
 ) -> list[Calls]:
     """Fetch calls with pagination and optional filters."""
+    if skip < 0:
+        skip = 0
+    if limit <= 0:
+        limit = 50
+    elif limit > 100:
+        limit = 100
+
     query = db.query(Calls)
     if call_status:
         query = query.filter(Calls.call_status == call_status)
@@ -83,7 +95,11 @@ def end_call(
     if call.start_time:
         call.duration = max(0, int((end_time - call.start_time).total_seconds()))
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
     db.refresh(call)
     return call
 
@@ -91,7 +107,11 @@ def end_call(
 def update_call(db: Session, call: Calls) -> Calls:
     """Update call record."""
     db.add(call)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
     db.refresh(call)
     return call
 
@@ -99,7 +119,11 @@ def update_call(db: Session, call: Calls) -> Calls:
 def delete_call(db: Session, call: Calls) -> Calls:
     """Delete call record."""
     db.delete(call)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
     return call
 
 

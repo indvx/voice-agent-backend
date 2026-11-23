@@ -1,5 +1,5 @@
 import logging
-from typing import List
+from typing import List, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -16,9 +16,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(
     prefix="/customers",
     tags=["Customers"],
-    responses={
-        404: {"description": "Customer not found"},
-    },
 )
 
 
@@ -33,20 +30,11 @@ def create_customer(
     db: Session = Depends(get_db),
 ):
     customer_service = CustomerService(db)
-    existing = customer_service.get_by_phone(customer_in.phone_number)
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Customer with phone number {customer_in.phone_number} already exists",
-        )
-
-    customer = customer_service.create(
+    return customer_service.create(
         phone_number=customer_in.phone_number,
         name=customer_in.name,
         email=customer_in.email,
     )
-    logger.info("Created customer %s (%s)", customer.id, customer.phone_number)
-    return customer
 
 
 @router.get(
@@ -94,7 +82,7 @@ def get_customer_by_phone(
 
 
 @router.get(
-    "/{customer_id:str}",
+    "/{customer_id}",
     response_model=CustomerResponse,
     summary="Get customer by ID",
 )
@@ -113,7 +101,7 @@ def get_customer(
 
 
 @router.patch(
-    "/{customer_id:str}",
+    "/{customer_id}",
     response_model=CustomerResponse,
     summary="Update customer details",
 )
@@ -123,34 +111,22 @@ def update_customer(
     db: Session = Depends(get_db),
 ):
     customer_service = CustomerService(db)
-    customer = customer_service.get_by_id(customer_id)
+    customer = customer_service.update_customer_details(
+        customer_id=customer_id,
+        phone_number=customer_in.phone_number,
+        name=customer_in.name,
+        email=customer_in.email,
+    )
     if not customer:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Customer with id {customer_id} not found",
         )
-
-    if customer_in.phone_number and customer_in.phone_number != customer.phone_number:
-        existing = customer_service.get_by_phone(customer_in.phone_number)
-        if existing and existing.id != customer.id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Customer with phone number {customer_in.phone_number} already exists",
-            )
-        customer.phone_number = customer_in.phone_number
-
-    if customer_in.name is not None:
-        customer.name = customer_in.name
-    if customer_in.email is not None:
-        customer.email = customer_in.email
-
-    updated = customer_service.update(customer)
-    logger.info("Updated customer %s", customer_id)
-    return updated
+    return customer
 
 
 @router.delete(
-    "/{customer_id:str}",
+    "/{customer_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete customer",
 )
@@ -172,7 +148,7 @@ def delete_customer(
 
 
 @router.get(
-    "/{customer_id:str}/calls",
+    "/{customer_id}/calls",
     response_model=List[CallResponse],
     summary="Get all calls for customer",
 )

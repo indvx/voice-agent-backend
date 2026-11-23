@@ -1,9 +1,11 @@
+from datetime import datetime
 import logging
 from typing import Optional
 import uuid
 
 from sqlalchemy.orm import Session
 
+from core.exceptions import ResourceConflictError, ResourceNotFoundError
 from database.cruds import calls as call_crud
 from database.models.calls import Calls
 from database.models.customers import Customer
@@ -28,6 +30,22 @@ class CallService:
         call_status: CallStatus = CallStatus.CONNECTED,
         telephony: Telephony = Telephony.EXOTEL,
     ) -> Calls:
+        call_sid = call_sid.strip() if call_sid else ""
+        from_number = from_number.strip() if from_number else ""
+        to_number = to_number.strip() if to_number else ""
+        if not call_sid:
+            raise ValueError("call_sid cannot be empty")
+        if not from_number:
+            raise ValueError("from_number cannot be empty")
+        if not to_number:
+            raise ValueError("to_number cannot be empty")
+
+        if not self.customer_service.get_by_id(customer_id):
+            raise ResourceNotFoundError(f"Customer with id {customer_id} not found")
+
+        if self.get_by_sid(call_sid):
+            raise ResourceConflictError(f"Call with SID {call_sid} already exists")
+
         return call_crud.create_call(
             db=self.db,
             customer_id=customer_id,
@@ -86,9 +104,15 @@ class CallService:
 
     # Resolve caller to a customer and register the incoming call.
     def handle_call_start(self, call_data: dict, telephony: Telephony = Telephony.EXOTEL) -> tuple[Customer, Calls]:
-        from_number = call_data.get("from") or call_data.get("from_number") or ""
-        to_number = call_data.get("to") or call_data.get("to_number") or ""
-        call_sid = call_data.get("call_id") or call_data.get("call_sid") or ""
+        from_number = (call_data.get("from") or call_data.get("from_number") or "").strip()
+        to_number = (call_data.get("to") or call_data.get("to_number") or "").strip()
+        call_sid = (call_data.get("call_id") or call_data.get("call_sid") or "").strip()
+        if not from_number:
+            from_number = "anonymous"
+        if not to_number:
+            to_number = "unknown"
+        if not call_sid:
+            call_sid = f"call_{uuid.uuid4().hex[:16]}"
         raw_provider = call_data.get("telephony")
         if raw_provider and isinstance(raw_provider, str):
             try:

@@ -16,9 +16,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(
     prefix="/calls",
     tags=["Calls"],
-    responses={
-        404: {"description": "Call not found"},
-    },
 )
 
 
@@ -32,22 +29,7 @@ def create_call(
     call_in: CreateCall,
     db: Session = Depends(get_db),
 ):
-    customer_service = CustomerService(db)
-    customer = customer_service.get_by_id(call_in.customer_id)
-    if not customer:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Customer with id {call_in.customer_id} not found",
-        )
-
     call_service = CallService(db)
-    existing_call = call_service.get_by_sid(call_in.call_sid)
-    if existing_call:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Call with SID {call_in.call_sid} already exists",
-        )
-
     call = call_service.create_call(
         customer_id=call_in.customer_id,
         call_sid=call_in.call_sid,
@@ -67,14 +49,16 @@ def create_call(
     summary="List calls",
 )
 def list_calls(
-    skip: int = Query(0, ge=0, description="Offset"),
-    limit: int = Query(50, ge=1, le=100, description="Limit"),
+    search: Optional[str] = Query(None, description="Search query"),
     call_status: Optional[CallStatus] = Query(None, description="Filter by status"),
     call_direction: Optional[CallDirection] = Query(None, description="Filter by direction"),
     customer_id: Optional[UUID] = Query(None, description="Filter by customer ID"),
     telephony: Optional[Telephony] = Query(None, description="Filter by telephony provider"),
+    page: int = Query(1, ge=1, description="Page number"),
+    limit: int = Query(10, ge=1, le=100, description="Limit"),
     db: Session = Depends(get_db),
 ):
+    skip = (page - 1) * limit
     call_service = CallService(db)
     return call_service.get_all(
         skip=skip,
@@ -106,7 +90,7 @@ def get_call_by_sid(
 
 
 @router.get(
-    "/customer/{customer_id:str}",
+    "/customer/{customer_id}",
     response_model=List[CallResponse],
     summary="Get all calls for a customer",
 )
@@ -127,7 +111,7 @@ def get_calls_by_customer(
 
 
 @router.get(
-    "/{call_id:str}",
+    "/{call_id}",
     response_model=CallResponse,
     summary="Get call by ID",
 )
@@ -146,7 +130,7 @@ def get_call(
 
 
 @router.patch(
-    "/{call_id:str}",
+    "/{call_id}",
     response_model=CallResponse,
     summary="Update call record",
 )
@@ -168,6 +152,11 @@ def update_call(
     if call_in.end_time is not None:
         call.end_time = call_in.end_time
     if call_in.duration is not None:
+        if call_in.duration < 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Call duration cannot be negative",
+            )
         call.duration = call_in.duration
 
     updated = call_service.update(call)
@@ -175,7 +164,7 @@ def update_call(
     return updated
 
 @router.delete(
-    "/{call_id:str}",
+    "/{call_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete call record",
 )

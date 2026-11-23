@@ -2,7 +2,9 @@ import logging
 import os
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Depends
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Depends, Request, status
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError, IntegrityError
 from pipecat.runner.utils import parse_telephony_websocket
 
 from core.database import get_db
@@ -10,6 +12,7 @@ from enumeration.calls import CallStatus
 from services.call_service import CallService
 from sqlalchemy.orm import Session
 import typing as t
+from core.exceptions import ResourceConflictError, ResourceNotFoundError
 from voice.bot import VoiceBot
 from api.v1.customers import router as customers_router
 from api.v1.calls import router as calls_router
@@ -18,6 +21,46 @@ load_dotenv()
 
 app = FastAPI()
 logger = logging.getLogger(__name__)
+
+@app.exception_handler(ValueError)
+async def value_error_handler(request: Request, exc: ValueError):
+    logger.warning("Handled ValueError: %s", str(exc))
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={"detail": str(exc)},
+    )
+
+@app.exception_handler(ResourceConflictError)
+async def resource_conflict_error_handler(request: Request, exc: ResourceConflictError):
+    logger.warning("Resource conflict: %s", str(exc))
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={"detail": str(exc)},
+    )
+
+@app.exception_handler(ResourceNotFoundError)
+async def resource_not_found_error_handler(request: Request, exc: ResourceNotFoundError):
+    logger.warning("Resource not found: %s", str(exc))
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={"detail": str(exc)},
+    )
+
+@app.exception_handler(IntegrityError)
+async def integrity_error_handler(request: Request, exc: IntegrityError):
+    logger.warning("Database integrity violation: %s", getattr(exc, "orig", str(exc)))
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={"detail": "Database integrity constraint violation (e.g. duplicate key or invalid foreign key)"},
+    )
+
+@app.exception_handler(DataError)
+async def data_error_handler(request: Request, exc: DataError):
+    logger.warning("Database data format error: %s", getattr(exc, "orig", str(exc)))
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={"detail": "Invalid parameter format or database value out of range"},
+    )
 
 app.include_router(customers_router, prefix="/api/v1")
 app.include_router(calls_router, prefix="/api/v1")

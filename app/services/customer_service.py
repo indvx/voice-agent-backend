@@ -4,6 +4,7 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from core.exceptions import ResourceConflictError
 from database.cruds import customers as customer_crud
 from database.models.customers import Customer
 
@@ -32,6 +33,10 @@ class CustomerService:
         page: int = 1, 
         limit: int = 10
     ) -> list[Customer]:
+        if sort_order:
+            sort_order = sort_order.strip().lower()
+            if sort_order not in ("asc", "desc"):
+                raise ValueError(f"Invalid sort_order: '{sort_order}'. Must be 'asc' or 'desc'")
         return customer_crud.get_all_customers(
             self.db, 
             search_query=search_query, 
@@ -48,6 +53,16 @@ class CustomerService:
         name: Optional[str] = None,
         email: Optional[str] = None,
     ) -> Customer:
+        if not phone_number or not phone_number.strip():
+            raise ValueError("Customer phone number cannot be empty")
+        phone_number = phone_number.strip()
+        name = name.strip() if name else None
+        email = email.strip().lower() if email else None
+
+        existing = self.get_by_phone(phone_number)
+        if existing:
+            raise ResourceConflictError(f"Customer with phone number {phone_number} already exists")
+
         logger.info("Creating customer with phone: %s", phone_number)
         return customer_crud.create_customer(
             db=self.db,
@@ -63,13 +78,24 @@ class CustomerService:
         name: Optional[str] = None,
         email: Optional[str] = None,
     ) -> tuple[Customer, bool]:
+        if not phone_number or not phone_number.strip():
+            raise ValueError("Customer phone number cannot be empty")
+        phone_number = phone_number.strip()
+
         customer = self.get_by_phone(phone_number)
         if customer:
             logger.info("Existing customer found: %s (%s)", customer.id, customer.phone_number)
             return customer, False
 
         logger.info("New caller (%s), creating customer record", phone_number)
-        customer = self.create(phone_number=phone_number, name=name, email=email)
+        name = name.strip() if name else None
+        email = email.strip().lower() if email else None
+        customer = customer_crud.create_customer(
+            db=self.db,
+            phone_number=phone_number,
+            name=name,
+            email=email,
+        )
         return customer, True
 
     def update(self, customer: Customer) -> Customer:
@@ -81,6 +107,7 @@ class CustomerService:
     def update_customer_details(
         self,
         customer_id: uuid.UUID,
+        phone_number: Optional[str] = None,
         name: Optional[str] = None,
         email: Optional[str] = None,
     ) -> Optional[Customer]:
@@ -90,11 +117,20 @@ class CustomerService:
             logger.warning("Customer not found: %s", customer_id)
             return None
 
+        if phone_number is not None:
+            new_phone = phone_number.strip()
+            if not new_phone:
+                raise ValueError("Customer phone number cannot be empty")
+            if new_phone != customer.phone_number:
+                existing = self.get_by_phone(new_phone)
+                if existing and existing.id != customer.id:
+                    raise ResourceConflictError(f"Customer with phone number {new_phone} already exists")
+                customer.phone_number = new_phone
+
         if name is not None:
             name = name.strip()
             if not name:
                 raise ValueError("Customer name cannot be empty")
-
             customer.name = name
 
         if email is not None:
