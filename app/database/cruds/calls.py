@@ -79,31 +79,6 @@ def get_all_calls(
     return query.order_by(Calls.created_at.desc()).offset(skip).limit(limit).all()
 
 
-def end_call(
-    db: Session,
-    call_sid: str,
-    call_status: CallStatus = CallStatus.COMPLETED,
-) -> Optional[Calls]:
-    """Mark a call as ended and calculate duration."""
-    call = get_call_by_sid(db, call_sid)
-    if not call:
-        return None
-
-    end_time = datetime.utcnow()
-    call.end_time = end_time
-    call.call_status = call_status
-    if call.start_time:
-        call.duration = max(0, int((end_time - call.start_time).total_seconds()))
-
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise
-    db.refresh(call)
-    return call
-
-
 def update_call(db: Session, call: Calls) -> Calls:
     """Update call record."""
     db.add(call)

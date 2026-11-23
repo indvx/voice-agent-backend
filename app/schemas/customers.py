@@ -8,13 +8,13 @@ from schemas.calls import Call
 
 
 class CreateCustomer(BaseModel):
-    phone_number: str
+    phone_number: str = Field(..., min_length=1, description="Customer phone number")
     name: Optional[str] = None
     email: Optional[str] = None
 
 
 class UpdateCustomer(BaseModel):
-    phone_number: str
+    phone_number: Optional[str] = Field(None, min_length=1, description="Customer phone number")
     name: Optional[str] = None
     email: Optional[str] = None
 

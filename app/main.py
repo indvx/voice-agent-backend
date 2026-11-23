@@ -16,6 +16,7 @@ from core.exceptions import ResourceConflictError, ResourceNotFoundError
 from voice.bot import VoiceBot
 from api.v1.customers import router as customers_router
 from api.v1.calls import router as calls_router
+from api.v1.webhook import router as webhook_router
 
 load_dotenv()
 
@@ -64,6 +65,7 @@ async def data_error_handler(request: Request, exc: DataError):
 
 app.include_router(customers_router, prefix="/api/v1")
 app.include_router(calls_router, prefix="/api/v1")
+app.include_router(webhook_router, prefix="/api/v1")
 
 @app.get("/")
 async def home():
@@ -103,20 +105,9 @@ async def websocket(
 
     except WebSocketDisconnect:
         logger.info("WebSocket disconnected: %s", call_sid)
-        call_status = CallStatus.COMPLETED
 
     except Exception:
         logger.exception("Error while processing call: %s", call_sid)
-        call_status = CallStatus.FAILED
 
     finally:
         logger.info("Starting call finalization: %s", call_sid)
-        if call_sid:
-            try:
-                call = call_service.handle_call_end(call_sid, status=call_status)
-                if call:
-                    logger.info("Call finalized successfully: %s", call_sid)
-                else:
-                    logger.warning("Call record not found for SID: %s", call_sid)
-            except Exception:
-                logger.exception("Failed to finalize call: %s", call_sid)
