@@ -48,12 +48,12 @@ class VoicePipeline:
             ),
         )
 
-        self.tts = GroqTTSService(
-            api_key=settings.llm_api_key,
-            settings=GroqTTSService.Settings(
-                voice=settings.voice
-            ),
-        )
+        # self.tts = GroqTTSService(
+        #     api_key=settings.llm_api_key,
+        #     settings=GroqTTSService.Settings(
+        #         voice=settings.voice
+        #     ),
+        # )
         self.tts = DeepgramFluxTTSService(
             api_key=settings.deepgram_api_key,
             settings=DeepgramFluxTTSService.Settings(
@@ -61,12 +61,12 @@ class VoicePipeline:
             ),
         )
 
-        # self.llm = GroqLLMService(
-        #     api_key=settings.llm_api_key,
-        #     settings=GroqLLMService.Settings(
-        #         model=settings.model_name
-        #     ),
-        # )
+        self.llm = GroqLLMService(
+            api_key=settings.llm_api_key,
+            settings=GroqLLMService.Settings(
+                model=settings.model_name
+            ),
+        )
 
         self.context = LLMContext(
             [

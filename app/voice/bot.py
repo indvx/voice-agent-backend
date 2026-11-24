@@ -17,7 +17,7 @@ class VoiceBot:
         self.call_data = call_data
         self.customer = customer
         self.transport_service = VoiceTransport(websocket=self.websocket, call_data=self.call_data)
-        self.pipeline_builder = VoicePipeline(self.customer)
+        self.pipeline_builder = VoicePipeline(customer=self.customer)
 
     async def run(self):
         transport = self.transport_service.create()
