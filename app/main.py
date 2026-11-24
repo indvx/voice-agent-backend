@@ -16,7 +16,7 @@ from core.exceptions import ResourceConflictError, ResourceNotFoundError
 from voice.bot import VoiceBot
 from api.v1.customers import router as customers_router
 from api.v1.calls import router as calls_router
-from api.v1.webhook import router as webhook_router
+from api.v1.wehbook_routes import router as webhook_router
 from tools.mcp_server import mcp, register_crm_tools
 from contextlib import asynccontextmanager
 from fastmcp.utilities.lifespan import combine_lifespans

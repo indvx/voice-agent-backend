@@ -1,17 +1,19 @@
 import logging
 from fastapi import APIRouter, Request, Depends
 from services.call_service import CallService
+from enumeration.calls import TelephonyProvider
 from core.database import get_db
 
 router = APIRouter(
-    prefix="/webhooks",
+    prefix="/webhooks/call",
     tags=["Webhooks"],
 )
 
 logger = logging.getLogger(__name__)
 
-@router.get("/exotel/call-status")
-async def exotel_call_status(
+@router.get("/status/{provider:str}")
+async def get_call_status(
+    provider: TelephonyProvider,
     request: Request,
     db: Session = Depends(get_db),
 ):
