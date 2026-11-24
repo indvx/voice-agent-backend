@@ -1,5 +1,7 @@
 import logging
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Depends
+from services.call_service import CallService
+from core.database import get_db
 
 router = APIRouter(
     prefix="/webhooks",
@@ -9,7 +11,12 @@ router = APIRouter(
 logger = logging.getLogger(__name__)
 
 @router.get("/exotel/call-status")
-async def exotel_call_status(request: Request):
+async def exotel_call_status(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    call_service = CallService(db)
+
     logger.info("Received call-status webhook")
     params = request.query_params
     logger.info("Params: %s", params)
@@ -18,12 +25,17 @@ async def exotel_call_status(request: Request):
     status = params.get("Stream[Status]")
     duration = params.get("Stream[Duration]")
     recording_url = params.get("Stream[RecordingUrl]")
+    
+    logger.info("Call SID: %s", call_sid)
+    logger.info("Status: %s", status)
+    logger.info("Duration: %s", duration)
+    logger.info("Recording URL: %s", recording_url)
 
     call = call_service.handle_call_end(
         call_sid, 
         status=status,
         duration=duration,
-        recording_url=recording_url
+        recording_url=recording_url,
     )
     logger.info("Call updated: %s", call)
     return {"success": True}
