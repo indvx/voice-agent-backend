@@ -17,12 +17,36 @@ from voice.bot import VoiceBot
 from api.v1.customers import router as customers_router
 from api.v1.calls import router as calls_router
 from api.v1.webhook import router as webhook_router
+from tools.mcp_server import mcp, register_crm_tools
+from contextlib import asynccontextmanager
+from fastmcp.utilities.lifespan import combine_lifespans
+import logging
 
-load_dotenv()
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
 
-app = FastAPI()
+# Create the MCP ASGI application
+mcp_app = mcp.http_app(path="/")
+
+@asynccontextmanager
+async def register_tools_lifespan(app: FastAPI):
+    logger.info("Starting voice agent API...")
+    await register_crm_tools(app)
+    yield
+    logger.info("Shutting down voice agent API...")
+
+app = FastAPI(
+    lifespan=combine_lifespans(
+        register_tools_lifespan,
+        mcp_app.lifespan,
+    )
+)
+
 logger = logging.getLogger(__name__)
 
+# Map domain and database exceptions to clean HTTP responses
 @app.exception_handler(ValueError)
 async def value_error_handler(request: Request, exc: ValueError):
     logger.warning("Handled ValueError: %s", str(exc))
@@ -72,6 +96,9 @@ async def home():
     return {"message": "AI Voice Agent API is running"}
 
 
+# Mount MCP
+app.mount("/mcp", mcp_app)
+
 @app.websocket("/ws")
 async def websocket(
     websocket: WebSocket,
@@ -85,6 +112,7 @@ async def websocket(
     try:
         transport_type, call_data = await parse_telephony_websocket(websocket)
 
+        # Close connection if the transport is not recognized (1003: unsupported data)
         if transport_type != "exotel":
             logger.warning("Unsupported transport: %s", transport_type)
             await websocket.close(code=1003)
@@ -93,6 +121,7 @@ async def websocket(
         call_sid = call_data.get("call_id") or call_data.get("call_sid")
         logger.info("Incoming call: %s", call_sid)
 
+        # Initialize customer and call records before handing off to the voice bot
         customer, call = call_service.handle_call_start(call_data)
         
         bot = VoiceBot(websocket=websocket, call_data=call_data, customer=customer)
