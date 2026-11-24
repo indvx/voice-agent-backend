@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from database.models.customers import Customer
 
-# Create a new customer.
 def create_customer(
     db: Session,
     phone_number: str,
@@ -28,28 +27,28 @@ def create_customer(
     db.refresh(customer)
     return customer
 
-#Get a customer by phone number.
+
 def get_customer_by_phone(
     db: Session,
     phone_number: str
 ) -> Optional[Customer]:
     return db.query(Customer).filter(Customer.phone_number == phone_number).first()
 
-#Get a customer by email.
+
 def get_customer_by_email(
     db: Session,
     email: str
 ) -> Optional[Customer]:
     return db.query(Customer).filter(Customer.email == email).first()
 
-#Get a customer by id.
+
 def get_customer_by_id(
     db: Session,
     id: uuid.UUID
 ) -> Optional[Customer]:
     return db.query(Customer).filter(Customer.id == id).first()
 
-#Get all customers.
+
 def get_all_customers(
     db: Session,
     search_query: str | None = None,
@@ -59,10 +58,9 @@ def get_all_customers(
     page: int = 1,
     limit: int = 10
 ) -> list[Customer]:
-    #Basic query to get all customers.
     query = db.query(Customer)
     
-    #Filter by search query.
+    # Search across name, email, and phone number
     if search_query and search_query.strip():
         search_query = '%' + search_query.strip() + '%'
         query = query.filter(
@@ -71,11 +69,10 @@ def get_all_customers(
             Customer.phone_number.ilike(search_query)
         )
     
-    #Filter by customer id.
     if customer_id:
         query = query.filter(Customer.id == customer_id)
 
-    # Filter by sort_by with strict column whitelist validation
+    # Validate sort column against model table to prevent errors and injection
     if sort_by:
         sort_by = sort_by.strip()
         if sort_by not in Customer.__table__.c.keys():
@@ -87,7 +84,7 @@ def get_all_customers(
         else:
             query = query.order_by(getattr(Customer, sort_by))
     
-    # Filter by page and limit
+    # Enforce safe pagination boundaries
     if page:
         if page <= 0:
             page = 1
@@ -98,7 +95,7 @@ def get_all_customers(
     query = query.limit(limit)
     return query.all()
 
-# Update a customer
+
 def update_customer(
     db: Session,
     customer: Customer
@@ -112,7 +109,7 @@ def update_customer(
     db.refresh(customer)
     return customer
 
-# Delete a customer
+
 def delete_customer(
     db: Session,
     customer: Customer

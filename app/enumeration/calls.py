@@ -16,11 +16,9 @@ class CallStatus(str, enum.Enum):
     NOT_ANSWERED = "not-answered"
 
 
-class Telephony(str, enum.Enum):
+class TelephonyProvider(str, enum.Enum):
     EXOTEL = "exotel"
     TWILIO = "twilio"
     PLIVO = "plivo"
     TELNYX = "telnyx"
 
-
-TelephonyProvider = Telephony

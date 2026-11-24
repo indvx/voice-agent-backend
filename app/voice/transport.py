@@ -17,6 +17,7 @@ class VoiceTransport:
             call_sid=self.call_data["call_id"],
         )
 
+        # Exotel streams expect raw PCM frames without WAV headers
         return FastAPIWebsocketTransport(
             websocket=self.websocket,
             params=FastAPIWebsocketParams(

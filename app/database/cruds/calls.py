@@ -19,7 +19,7 @@ def create_call(
     call_status: CallStatus = CallStatus.CONNECTED,
     telephony: Telephony = Telephony.EXOTEL,
 ) -> Calls:
-    """Create a new call record."""
+
     call = Calls(
         customer_id=customer_id,
         call_sid=call_sid,
@@ -41,12 +41,10 @@ def create_call(
 
 
 def get_call_by_id(db: Session, call_id: uuid.UUID) -> Optional[Calls]:
-    """Fetch a call record by its primary key ID."""
     return db.query(Calls).filter(Calls.id == call_id).first()
 
 
 def get_call_by_sid(db: Session, call_sid: str) -> Optional[Calls]:
-    """Fetch a call record by Exotel call SID."""
     return db.query(Calls).filter(Calls.call_sid == call_sid).first()
 
 
@@ -59,7 +57,7 @@ def get_all_calls(
     customer_id: Optional[uuid.UUID] = None,
     telephony: Optional[Telephony] = None,
 ) -> list[Calls]:
-    """Fetch calls with pagination and optional filters."""
+    # Cap pagination to prevent overly large result sets
     if skip < 0:
         skip = 0
     if limit <= 0:
@@ -80,7 +78,6 @@ def get_all_calls(
 
 
 def update_call(db: Session, call: Calls) -> Calls:
-    """Update call record."""
     db.add(call)
     try:
         db.commit()
@@ -92,7 +89,6 @@ def update_call(db: Session, call: Calls) -> Calls:
 
 
 def delete_call(db: Session, call: Calls) -> Calls:
-    """Delete call record."""
     db.delete(call)
     try:
         db.commit()
@@ -103,7 +99,6 @@ def delete_call(db: Session, call: Calls) -> Calls:
 
 
 def get_calls_by_customer_id(db: Session, customer_id: uuid.UUID) -> list[Calls]:
-    """Get all calls associated with a customer."""
     return (
         db.query(Calls)
         .filter(Calls.customer_id == customer_id)

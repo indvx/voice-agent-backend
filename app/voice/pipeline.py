@@ -39,6 +39,7 @@ class VoicePipeline:
         )
 
         # self.stt = GroqSTTService(api_key=settings.llm_api_key)
+        # Eager end-of-turn lowers conversational latency
         self.stt = DeepgramFluxSTTService(
             api_key=settings.deepgram_api_key,
             enable_eager_end_of_turn=True,
@@ -83,6 +84,7 @@ class VoicePipeline:
 
         context_pair = LLMContextAggregatorPair(self.context)
 
+        # Bidirectional pipeline: audio input -> VAD -> STT -> LLM -> TTS -> audio output
         return Pipeline(
             [
                 transport.input(),

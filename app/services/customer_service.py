@@ -71,7 +71,7 @@ class CustomerService:
             email=email,
         )
 
-    # Fetch customer by phone or create if not present.
+    # Look up caller by phone number or register them on their first call
     def get_or_create_by_phone(
         self,
         phone_number: str,
@@ -122,6 +122,7 @@ class CustomerService:
             if not new_phone:
                 raise ValueError("Customer phone number cannot be empty")
             if new_phone != customer.phone_number:
+                # Ensure the new number isn't already assigned to another customer
                 existing = self.get_by_phone(new_phone)
                 if existing and existing.id != customer.id:
                     raise ResourceConflictError(f"Customer with phone number {new_phone} already exists")

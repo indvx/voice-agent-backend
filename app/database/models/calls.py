@@ -14,6 +14,7 @@ class Calls(Base):
     id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     customer_id = Column(Uuid(as_uuid=True), ForeignKey("customers.id"), nullable=False, index=True)
     call_sid = Column(String, nullable=False, unique=True, index=True)
+    # Store enum values as lowercase strings in the database
     telephony = Column(
         Enum(Telephony, name="telephony", values_callable=lambda x: [e.value for e in x]),
         nullable=False,

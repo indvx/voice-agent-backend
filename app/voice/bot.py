@@ -19,14 +19,10 @@ class VoiceBot:
         self.transport_service = VoiceTransport(websocket=self.websocket, call_data=self.call_data)
 
     async def run(self):
-
-        # Create transport
         transport = self.transport_service.create()
-
-        # Build pipeline
         pipeline = VoicePipeline().build(transport)
 
-        # Create worker
+        # Telephony audio streams typically operate at 8kHz
         worker = PipelineWorker(
             pipeline,
             params=PipelineParams(
@@ -38,12 +34,9 @@ class VoiceBot:
             },
         )
 
-        # Register event handlers
         VoiceEventHandlers().register(transport, worker)
 
-        # Create runner
         runner = WorkerRunner()
-
         await runner.add_workers(worker)
 
         logger.info(
@@ -51,7 +44,7 @@ class VoiceBot:
             self.call_data["call_id"],
         )
 
-        # Prepare greeting
+        # Personalize greeting if customer name is already known
         greeting = (
             f"Hello {self.customer.name}! How can I help you today?"
             if self.customer and self.customer.name

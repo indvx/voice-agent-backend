@@ -17,6 +17,7 @@ async def exotel_call_status(
 ):
     call_service = CallService(db)
 
+    # Exotel sends call metrics via GET query parameters
     logger.info("Received call-status webhook")
     params = request.query_params
     logger.info("Params: %s", params)

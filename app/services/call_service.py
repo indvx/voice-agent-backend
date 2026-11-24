@@ -91,17 +91,19 @@ class CallService:
     def get_calls_by_customer(self, customer_id: uuid.UUID) -> list[Calls]:
         return call_crud.get_calls_by_customer_id(self.db, customer_id)
 
-    # Resolve caller to a customer and register the incoming call.
+    # Link caller to a customer record and initialize call tracking
     def handle_call_start(self, call_data: dict, telephony: Telephony = Telephony.EXOTEL) -> tuple[Customer, Calls]:
         from_number = (call_data.get("from") or call_data.get("from_number") or "").strip()
         to_number = (call_data.get("to") or call_data.get("to_number") or "").strip()
         call_sid = (call_data.get("call_id") or call_data.get("call_sid") or "").strip()
+        # Fall back to placeholder values if webhook data is missing
         if not from_number:
             from_number = "anonymous"
         if not to_number:
             to_number = "unknown"
         if not call_sid:
             call_sid = f"call_{uuid.uuid4().hex[:16]}"
+        # Parse telephony provider string into enum, defaulting to Exotel
         raw_provider = call_data.get("telephony")
         if raw_provider and isinstance(raw_provider, str):
             try:
@@ -130,7 +132,6 @@ class CallService:
 
         return customer, call
     
-    # Finalize call duration and status.
     def handle_call_end(
         self,
         call_sid: str,
@@ -142,6 +143,7 @@ class CallService:
         if not call:
             raise ResourceNotFoundError(f"Call with SID {call_sid} not found")
         
+        # Exotel provides duration in seconds; compute end time relative to start time
         end_time = call.start_time + timedelta(seconds=float(duration))
         
         call.call_status = status
