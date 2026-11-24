@@ -21,4 +21,3 @@ class TelephonyProvider(str, enum.Enum):
     TWILIO = "twilio"
     PLIVO = "plivo"
     TELNYX = "telnyx"
-

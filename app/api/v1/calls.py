@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from core.database import get_db
-from enumeration.calls import CallDirection, CallStatus, Telephony
+from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 from schemas.calls import CallResponse, CreateCall, UpdateCall
 from services.call_service import CallService
 from services.customer_service import CustomerService
@@ -37,7 +37,7 @@ def create_call(
         to_number=call_in.to_number,
         call_direction=call_in.call_direction or CallDirection.INBOUND,
         call_status=call_in.call_status or CallStatus.INITIATED,
-        telephony=call_in.telephony or Telephony.EXOTEL,
+        telephony=call_in.telephony or TelephonyProvider.EXOTEL,
     )
     logger.info("Created call record %s via API", call.id)
     return call
@@ -53,7 +53,7 @@ def list_calls(
     call_status: Optional[CallStatus] = Query(None, description="Filter by status"),
     call_direction: Optional[CallDirection] = Query(None, description="Filter by direction"),
     customer_id: Optional[UUID] = Query(None, description="Filter by customer ID"),
-    telephony: Optional[Telephony] = Query(None, description="Filter by telephony provider"),
+    telephony: Optional[TelephonyProvider] = Query(None, description="Filter by telephony provider"),
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(10, ge=1, le=100, description="Limit"),
     db: Session = Depends(get_db),

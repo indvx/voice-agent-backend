@@ -9,7 +9,7 @@ from core.exceptions import ResourceConflictError, ResourceNotFoundError
 from database.cruds import calls as call_crud
 from database.models.calls import Calls
 from database.models.customers import Customer
-from enumeration.calls import CallDirection, CallStatus, Telephony
+from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 from services.customer_service import CustomerService
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ class CallService:
         to_number: str,
         call_direction: CallDirection = CallDirection.INBOUND,
         call_status: CallStatus = CallStatus.CONNECTED,
-        telephony: Telephony = Telephony.EXOTEL,
+        telephony: TelephonyProvider = TelephonyProvider.EXOTEL,
     ) -> Calls:
         call_sid = call_sid.strip() if call_sid else ""
         from_number = from_number.strip() if from_number else ""
@@ -70,7 +70,7 @@ class CallService:
         status: Optional[CallStatus] = None,
         direction: Optional[CallDirection] = None,
         customer_id: Optional[uuid.UUID] = None,
-        telephony: Optional[Telephony] = None,
+        telephony: Optional[TelephonyProvider] = None,
     ) -> list[Calls]:
         return call_crud.get_all_calls(
             db=self.db,
@@ -92,7 +92,7 @@ class CallService:
         return call_crud.get_calls_by_customer_id(self.db, customer_id)
 
     # Link caller to a customer record and initialize call tracking
-    def handle_call_start(self, call_data: dict, telephony: Telephony = Telephony.EXOTEL) -> tuple[Customer, Calls]:
+    def handle_call_start(self, call_data: dict, telephony: TelephonyProvider = TelephonyProvider.EXOTEL) -> tuple[Customer, Calls]:
         from_number = (call_data.get("from") or call_data.get("from_number") or "").strip()
         to_number = (call_data.get("to") or call_data.get("to_number") or "").strip()
         call_sid = (call_data.get("call_id") or call_data.get("call_sid") or "").strip()
@@ -107,10 +107,10 @@ class CallService:
         raw_provider = call_data.get("telephony")
         if raw_provider and isinstance(raw_provider, str):
             try:
-                provider = Telephony(raw_provider.lower())
+                provider = TelephonyProvider(raw_provider.lower())
             except ValueError:
                 provider = telephony
-        elif isinstance(raw_provider, Telephony):
+        elif isinstance(raw_provider, TelephonyProvider):
             provider = raw_provider
         else:
             provider = telephony

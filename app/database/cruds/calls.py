@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database.models.calls import Calls
-from enumeration.calls import CallDirection, CallStatus, Telephony
+from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 
 
 def create_call(
@@ -17,7 +17,7 @@ def create_call(
     to_number: str,
     call_direction: CallDirection = CallDirection.INBOUND,
     call_status: CallStatus = CallStatus.CONNECTED,
-    telephony: Telephony = Telephony.EXOTEL,
+    telephony: TelephonyProvider = TelephonyProvider.EXOTEL,
 ) -> Calls:
 
     call = Calls(
@@ -55,7 +55,7 @@ def get_all_calls(
     call_status: Optional[CallStatus] = None,
     call_direction: Optional[CallDirection] = None,
     customer_id: Optional[uuid.UUID] = None,
-    telephony: Optional[Telephony] = None,
+    telephony: Optional[TelephonyProvider] = None,
 ) -> list[Calls]:
     # Cap pagination to prevent overly large result sets
     if skip < 0:

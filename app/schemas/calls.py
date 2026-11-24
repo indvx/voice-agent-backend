@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from enumeration.calls import CallDirection, CallStatus, Telephony
+from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 
 
 class Customer(BaseModel):
@@ -19,7 +19,7 @@ class Customer(BaseModel):
 class CreateCall(BaseModel):
     customer_id: UUID
     call_sid: str = Field(..., min_length=1, description="Telephony call SID")
-    telephony: Optional[Telephony] = Telephony.EXOTEL
+    telephony: Optional[TelephonyProvider] = TelephonyProvider.EXOTEL
     from_number: str = Field(..., min_length=1, description="Caller phone number")
     to_number: str = Field(..., min_length=1, description="Destination phone number")
     call_direction: Optional[CallDirection] = CallDirection.INBOUND
@@ -37,7 +37,7 @@ class Call(BaseModel):
     id: UUID
     customer_id: UUID
     call_sid: str
-    telephony: Telephony = Telephony.EXOTEL
+    telephony: TelephonyProvider = TelephonyProvider.EXOTEL
     call_direction: CallDirection
     from_number: str
     to_number: str

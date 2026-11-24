@@ -5,7 +5,7 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from core.database import Base
-from enumeration.calls import CallDirection, CallStatus, Telephony
+from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 
 
 class Calls(Base):
@@ -16,10 +16,10 @@ class Calls(Base):
     call_sid = Column(String, nullable=False, unique=True, index=True)
     # Store enum values as lowercase strings in the database
     telephony = Column(
-        Enum(Telephony, name="telephony", values_callable=lambda x: [e.value for e in x]),
+        Enum(TelephonyProvider, name="telephony", values_callable=lambda x: [e.value for e in x]),
         nullable=False,
-        default=Telephony.EXOTEL,
-        server_default=Telephony.EXOTEL.value,
+        default=TelephonyProvider.EXOTEL,
+        server_default=TelephonyProvider.EXOTEL.value,
     )
     call_direction = Column(
         Enum(CallDirection, name="call_direction", values_callable=lambda x: [e.value for e in x]),
