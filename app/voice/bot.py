@@ -17,10 +17,11 @@ class VoiceBot:
         self.call_data = call_data
         self.customer = customer
         self.transport_service = VoiceTransport(websocket=self.websocket, call_data=self.call_data)
+        self.pipeline_builder = VoicePipeline(self.customer)
 
     async def run(self):
         transport = self.transport_service.create()
-        pipeline = await VoicePipeline().build(transport)
+        pipeline = await self.pipeline_builder.build(transport)
 
         # Telephony audio streams typically operate at 8kHz
         worker = PipelineWorker(
@@ -28,10 +29,7 @@ class VoiceBot:
             params=PipelineParams(
                 audio_in_sample_rate=8000,
                 audio_out_sample_rate=8000,
-            ),
-            app_resources={
-                "customer_id": self.customer.id if self.customer else None,
-            },
+            )
         )
 
         VoiceEventHandlers().register(transport, worker)

@@ -21,17 +21,18 @@ logger = logging.getLogger(__name__)
 
 class VoicePipeline:
 
-    def __init__(self):
+    def __init__(self, customer = None):
         self.vad = None
         self.stt = None
         self.llm = None
         self.tts = None
         self.context = None
+        self.customer = customer
 
-    def build(self, transport):
+    async def build(self, transport):
         
         client = create_mcp_client()
-        tools = client.get_tools()
+        tools = await client.tools()
 
         self.vad = VADProcessor(
             vad_analyzer=SileroVADAnalyzer()
@@ -53,25 +54,28 @@ class VoicePipeline:
                 voice=settings.voice
             ),
         )
-        # self.tts = DeepgramFluxTTSService(
-        #     api_key=settings.deepgram_api_key,
-        #     settings=DeepgramFluxTTSService.Settings(
-        #         voice=settings.voice,
-        #     ),
-        # )
-
-        self.llm = GroqLLMService(
-            api_key=settings.llm_api_key,
-            settings=GroqLLMService.Settings(
-                model=settings.model_name
+        self.tts = DeepgramFluxTTSService(
+            api_key=settings.deepgram_api_key,
+            settings=DeepgramFluxTTSService.Settings(
+                voice=settings.voice,
             ),
         )
+
+        # self.llm = GroqLLMService(
+        #     api_key=settings.llm_api_key,
+        #     settings=GroqLLMService.Settings(
+        #         model=settings.model_name
+        #     ),
+        # )
 
         self.context = LLMContext(
             [
                 {
                     "role": "system",
-                    "content": SYSTEM_PROMPT,
+                    "content": SYSTEM_PROMPT.format(
+                        customer_phone_number = self.customer.phone_number if self.customer else None,
+                        customer_id = self.customer.id if self.customer else None
+                    ),
                 }
             ],
             tools=tools,
