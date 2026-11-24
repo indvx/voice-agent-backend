@@ -20,7 +20,7 @@ class VoiceBot:
 
     async def run(self):
         transport = self.transport_service.create()
-        pipeline = VoicePipeline().build(transport)
+        pipeline = await VoicePipeline().build(transport)
 
         # Telephony audio streams typically operate at 8kHz
         worker = PipelineWorker(

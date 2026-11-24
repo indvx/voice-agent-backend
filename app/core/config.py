@@ -2,6 +2,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List, Optional
 
 class Settings(BaseSettings):
+    
+    base_url: str
+    
     llm_api_key: str
     model_name: str
     voice: str

@@ -2,7 +2,6 @@ import asyncio
 import logging
 from mcp.client.session_group import StreamableHttpParameters
 from pipecat.services.mcp_service import MCPClient
-
 from core.config import settings
 
 logger = logging.getLogger(__name__)
