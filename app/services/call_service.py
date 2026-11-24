@@ -89,6 +89,8 @@ class CallService:
         return call_crud.delete_call(self.db, call)
 
     def get_calls_by_customer(self, customer_id: uuid.UUID) -> list[Calls]:
+        if not self.customer_service.get_by_id(customer_id):
+            raise ResourceNotFoundError(f"Customer with id {customer_id} not found")
         return call_crud.get_calls_by_customer_id(self.db, customer_id)
 
     # Link caller to a customer record and initialize call tracking
