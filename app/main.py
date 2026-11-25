@@ -1,31 +1,32 @@
+import typing as t
 import logging
 import os
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Depends, Request, status
 from fastapi.responses import JSONResponse
+from fastmcp.utilities.lifespan import combine_lifespans
 from sqlalchemy.exc import DataError, IntegrityError
+from contextlib import asynccontextmanager
 from pipecat.runner.utils import parse_telephony_websocket
+from sqlalchemy.orm import Session
 
 from core.database import get_db
 from enumeration.calls import CallStatus
 from services.call_service import CallService
-from sqlalchemy.orm import Session
-import typing as t
 from core.exceptions import ResourceConflictError, ResourceNotFoundError
-from voice.bot import VoiceBot
 from api.v1.customers import router as customers_router
 from api.v1.calls import router as calls_router
 from api.v1.wehbook_routes import router as webhook_router
+from voice.bot import VoiceBot
 from tools.mcp_server import mcp, register_crm_tools
-from contextlib import asynccontextmanager
-from fastmcp.utilities.lifespan import combine_lifespans
-import logging
 
 logging.basicConfig(
     level=logging.DEBUG,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
+
+logger = logging.getLogger(__name__)
 
 # Create the MCP ASGI application
 mcp_app = mcp.http_app(path="/")
@@ -43,8 +44,6 @@ app = FastAPI(
         mcp_app.lifespan,
     )
 )
-
-logger = logging.getLogger(__name__)
 
 # Map domain and database exceptions to clean HTTP responses
 @app.exception_handler(ValueError)

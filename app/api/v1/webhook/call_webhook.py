@@ -3,6 +3,7 @@ from fastapi import APIRouter, Request, Depends
 from services.call_service import CallService
 from enumeration.calls import TelephonyProvider
 from core.database import get_db
+from sqlalchemy.orm import Session
 
 router = APIRouter(
     prefix="/webhooks/call",
