@@ -21,7 +21,7 @@ FastAPI backend for an AI CRM voice agent built with [Pipecat](https://github.co
 ## Project Structure
 
 ```text
-backend/
+voice-agent-backend/
 ├── alembic/
 │   ├── versions/                  # Migration scripts for customers and calls
 │   └── env.py                     # Alembic environment setup
@@ -74,7 +74,14 @@ backend/
 
 ## Setup & Installation
 
-### 1. Create a virtual environment and install dependencies
+### 1. Clone Repository
+
+```bash
+git clone https://github.com/teamprofilics/voice-agent-backend.git
+cd voice-agent-backend
+```
+
+### 2. Create a virtual environment and install dependencies
 
 ```bash
 python3 -m venv .venv
@@ -82,9 +89,9 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Configure environment variables
+### 3. Configure environment variables
 
-Copy `.env-copy` to `.env` in the `backend/` root directory and fill in your values:
+Copy `.env-copy` to `.env` in the repository root and fill in the required values:
 
 ```bash
 cp .env-copy .env
@@ -101,17 +108,17 @@ cp .env-copy .env
 
 > **Database driver note**: `requirements.txt` installs `psycopg` (`psycopg[binary]`), which uses the `postgresql+psycopg://...` URL scheme. If your `DATABASE_URL` uses `postgresql+psycopg2://...` (as shown in `.env-copy`), make sure `psycopg2` / `psycopg2-binary` is installed or switch the scheme to `postgresql+psycopg://`.
 
-### 3. Run database migrations
+### 4. Run database migrations
 
-Run Alembic from the `backend/` directory (so `alembic/env.py` can resolve `app/` and `.env`):
+Run Alembic from the `voice-agent-backend/` directory (so `alembic/env.py` can resolve `app/` and `.env`):
 
 ```bash
 alembic upgrade head
 ```
 
-### 4. Start the server
+### 5. Start the server
 
-Run Uvicorn from `backend/` with `--app-dir app` so imports like `core.*`, `voice.*`, `api.*`, and `tools.*` resolve while `.env` is read from the working directory:
+Run Uvicorn from `voice-agent-backend/` with `--app-dir app` so imports like `core.*`, `voice.*`, `api.*`, and `tools.*` resolve while `.env` is read from the working directory:
 
 ```bash
 uvicorn main:app --app-dir app --host 0.0.0.0 --port 8000 --reload
