@@ -77,7 +77,7 @@ voice-agent-backend/
 ### 1. Clone Repository
 
 ```bash
-git clone https://github.com/teamprofilics/voice-agent-backend.git
+git clone https://github.com/<username>/voice-agent-backend.git
 cd voice-agent-backend
 ```
 
