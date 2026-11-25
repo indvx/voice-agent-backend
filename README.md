@@ -1,459 +1,211 @@
-# AI Voice Agent Backend
+# Voice Agent Backend
 
-An enterprise-ready AI voice agent platform built with Python, FastAPI, and Pipecat. The platform handles real-time telephony calls (inbound/outbound via Exotel), automated appointment scheduling with Google Calendar, customer and lead management, post-call transcription and LLM summarization, and automated follow-ups.
+FastAPI backend for an AI CRM voice agent built with [Pipecat](https://github.com/pipecat-ai/pipecat), [FastMCP](https://github.com/jlowin/fastmcp), SQLAlchemy, and PostgreSQL. It handles inbound Exotel telephony WebSocket streams, runs a real-time STT/LLM/TTS voice pipeline, exposes CRM customer operations to the LLM over MCP, and tracks customers and call records in PostgreSQL.
 
----
+## Features
 
-## Table of Contents
+- **Real-Time Voice Pipeline (`app/voice/`)**: Streams 8 kHz telephony audio over WebSockets (`WS /ws`) using `ExotelFrameSerializer`, Silero VAD (`SileroVADAnalyzer`), Deepgram Flux STT and TTS (`DeepgramFluxSTTService`, `DeepgramFluxTTSService`), and Groq LLM (`GroqLLMService`).
+- **MCP Tool Integration (`app/tools/`)**: Automatically generates MCP tools from the FastAPI OpenAPI schema using FastMCP's `OpenAPIProvider` at `/mcp`, restricts exposed tools via an allowlist, and connects them to the Pipecat LLM context via `MCPClient`.
+- **CRM & Call Tracking (`app/api/v1/`, `app/services/`, `app/database/`)**: REST APIs and service layer for managing customers and call history, plus automatic caller lookup/registration when an inbound call connects.
+- **Telephony Status Webhook (`app/api/v1/webhook/`)**: Captures call completion status, duration, and recording URLs via `GET /api/v1/webhooks/call/status/{provider}`.
+- **Database Migrations (`alembic/`)**: Alembic migration history for `customers` and `calls` tables and enums.
 
-- [Roadmap](ROADMAP.md)
-- [System Architecture](#system-architecture)
-  - [Voice Pipeline Flow](#voice-pipeline-flow)
-- [Database Architecture](#database-architecture)
-  - [Schema Overview](#schema-overview)
-  - [Entity-Relationship Diagram](#entity-relationship-diagram)
-  - [Table Specifications](#table-specifications)
-- [Directory Structure](#directory-structure)
-- [API Specifications](#api-specifications)
-- [Technology Stack](#technology-stack)
-- [Getting Started](#getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Environment Configuration](#environment-configuration)
-  - [Database Migrations](#database-migrations)
-  - [Running the Application](#running-the-application)
+## Tech Stack
 
----
+- **Web Framework**: FastAPI `0.165.0`, Uvicorn `0.54.0`
+- **Voice AI**: `pipecat-ai==1.17.0` (Deepgram, Groq, MCP, Silero VAD)
+- **MCP Server**: `fastmcp==4.2.5`
+- **Database**: PostgreSQL, SQLAlchemy `2.1.9`, `psycopg` `3.3.9`, Alembic `1.20.1`
+- **Config & Validation**: Pydantic `2.14.4`, `pydantic-settings==2.16.3`, `python-dotenv==1.2.4`
 
-## System Architecture
-
-### Voice Pipeline Flow
-
-Incoming calls arrive via Exotel and are routed via WebSockets directly into the FastAPI application. Pipecat orchestrates audio transport, speech recognition, LLM inference, and speech synthesis in real time.
-
-```mermaid
-flowchart TD
-    A["Customer Phone Call"] -->|"Telephony Audio"| B["Exotel"]
-    B -->|"WebSocket Stream (/ws)"| C["FastAPI Server"]
-    C --> D["Pipecat Voice Pipeline"]
-    
-    subgraph Pipeline ["Real-Time Voice Pipeline"]
-        D --> E["Deepgram STT (Audio to Text)"]
-        E --> F["LLM (Groq / OpenAI)"]
-        F -->|"Tool Call (Check / Book Slots)"| G["FastAPI Backend Services"]
-        G -->|"Availability / Confirmation"| F
-        F --> H["Deepgram / ElevenLabs TTS (Text to Speech)"]
-    end
-    
-    H -->|"Synthesized Audio"| B
-    B -->|"Voice Audio"| A
-    
-    subgraph Persistence ["Data Persistence & Post-Call"]
-        C -->|"Turn-by-turn"| I["call_transcripts"]
-        C -->|"Call Metadata"| J["calls"]
-        C -->|"Customer Info"| K["customers"]
-        C -->|"Post-call LLM analysis"| L["call_summaries"]
-        G --> M["appointments"]
-        G --> N["follow_ups"]
-    end
-```
-
-### End-to-End Call Lifecycle
-
-1. **Call Ingestion**: Exotel opens a WebSocket connection to `/ws` with call metadata (Call SID, caller number, business number).
-2. **Customer Identification**: The backend checks for an existing customer record by phone number. If not found, a new customer record is created.
-3. **Call Initiation**: A new record is created in `calls` with status `in_progress`.
-4. **Conversation Turn Management**:
-   - Audio chunks stream through Deepgram STT.
-   - Transcribed text passes to the LLM with prompt context and tool definitions.
-   - When tools are invoked, backend services execute business logic (checking Google Calendar, creating appointments).
-   - Responses stream through TTS back to the customer via WebSocket.
-   - Each completed turn is stored in `call_transcripts`.
-5. **Call Finalization**:
-   - Telephony disconnect updates call status (`completed`, `failed`), `end_time`, and `duration`.
-   - The transcript is processed by an LLM to extract a concise summary, customer intent, and call outcome, which are stored in `call_summaries`.
-   - If an appointment was booked, it is saved in `appointments`. If callback was requested or the call was unresolved, a task is created in `follow_ups`.
-
----
-
-## Database Architecture
-
-### Schema Overview
-
-The database uses PostgreSQL with UUID primary keys and standard foreign key relations to maintain data integrity.
-
-### Entity-Relationship Diagram
-
-```mermaid
-erDiagram
-    CUSTOMERS ||--o{ CALLS : "places/receives"
-    CUSTOMERS ||--o{ LEADS : "associated with"
-    CUSTOMERS ||--o{ APPOINTMENTS : "books"
-    CUSTOMERS ||--o{ FOLLOW_UPS : "assigned to"
-    CALLS ||--o{ CALL_TRANSCRIPTS : "contains"
-    CALLS ||--o| CALL_SUMMARIES : "summarized by"
-    CALLS ||--o{ APPOINTMENTS : "originates"
-    CALLS ||--o{ FOLLOW_UPS : "triggers"
-
-    CUSTOMERS {
-        uuid id PK
-        varchar name
-        varchar phone_number UK
-        varchar email
-        timestamp created_at
-        timestamp updated_at
-    }
-
-    CALLS {
-        uuid id PK
-        uuid customer_id FK
-        varchar call_sid UK
-        varchar call_direction
-        varchar from_number
-        varchar to_number
-        varchar call_status
-        timestamp start_time
-        timestamp end_time
-        integer duration
-        timestamp created_at
-    }
-
-    CALL_TRANSCRIPTS {
-        uuid id PK
-        uuid call_id FK
-        varchar speaker
-        text message
-        timestamp timestamp
-    }
-
-    CALL_SUMMARIES {
-        uuid id PK
-        uuid call_id FK
-        text summary
-        varchar customer_intent
-        varchar outcome
-        timestamp created_at
-    }
-
-    APPOINTMENTS {
-        uuid id PK
-        uuid customer_id FK
-        uuid call_id FK
-        date appointment_date
-        time appointment_time
-        varchar status
-        text notes
-        timestamp created_at
-    }
-
-    LEADS {
-        uuid id PK
-        uuid customer_id FK
-        varchar source
-        text interest
-        varchar status
-        timestamp created_at
-    }
-
-    FOLLOW_UPS {
-        uuid id PK
-        uuid customer_id FK
-        uuid call_id FK
-        timestamp scheduled_at
-        varchar status
-        integer attempt_count
-        text notes
-    }
-
-    BUSINESS_SETTINGS {
-        uuid id PK
-        varchar business_name
-        varchar business_phone
-        jsonb business_hours
-        varchar timezone
-        text greeting_message
-        timestamp created_at
-    }
-```
-
-### Table Specifications
-
-#### 1. `customers`
-Stores master profile information for individuals who interact with the business.
-
-| Field | Type | Description |
-|---|---|---|
-| `id` | UUID | Primary key |
-| `name` | VARCHAR | Customer name |
-| `phone_number` | VARCHAR | Unique phone number (E.164 format) |
-| `email` | VARCHAR | Customer email address |
-| `created_at` | TIMESTAMP | Record creation timestamp |
-| `updated_at` | TIMESTAMP | Last update timestamp |
-
-#### 2. `calls`
-Stores metadata for every inbound and outbound telephone session.
-
-| Field | Type | Description |
-|---|---|---|
-| `id` | UUID | Primary key |
-| `customer_id` | UUID | Foreign key referencing `customers.id` |
-| `call_sid` | VARCHAR | Unique telephony provider call SID (e.g. Exotel) |
-| `call_direction` | VARCHAR | `inbound` or `outbound` |
-| `from_number` | VARCHAR | Caller phone number |
-| `to_number` | VARCHAR | Destination / business phone number |
-| `call_status` | VARCHAR | `in_progress`, `completed`, `missed`, `failed` |
-| `start_time` | TIMESTAMP | Timestamp when call connected |
-| `end_time` | TIMESTAMP | Timestamp when call disconnected |
-| `duration` | INTEGER | Total call duration in seconds |
-| `created_at` | TIMESTAMP | Record creation timestamp |
-
-#### 3. `call_transcripts`
-Stores discrete conversation turns between caller and voice assistant.
-
-| Field | Type | Description |
-|---|---|---|
-| `id` | UUID | Primary key |
-| `call_id` | UUID | Foreign key referencing `calls.id` |
-| `speaker` | VARCHAR | `customer` or `assistant` |
-| `message` | TEXT | Utterance content |
-| `timestamp` | TIMESTAMP | Turn timestamp |
-
-#### 4. `call_summaries`
-Stores LLM-generated summaries and structured intent classifications post-call.
-
-| Field | Type | Description |
-|---|---|---|
-| `id` | UUID | Primary key |
-| `call_id` | UUID | Unique foreign key referencing `calls.id` |
-| `summary` | TEXT | Synthesized conversation summary |
-| `customer_intent` | VARCHAR | Primary intent (e.g. `appointment_booking`, `inquiry`) |
-| `outcome` | VARCHAR | Call result (e.g. `booking_confirmed`, `callback_requested`) |
-| `created_at` | TIMESTAMP | Record creation timestamp |
-
-#### 5. `appointments`
-Tracks scheduled appointments and their lifecycle states.
-
-| Field | Type | Description |
-|---|---|---|
-| `id` | UUID | Primary key |
-| `customer_id` | UUID | Foreign key referencing `customers.id` |
-| `call_id` | UUID | Foreign key referencing `calls.id` (optional) |
-| `appointment_date` | DATE | Scheduled booking date |
-| `appointment_time` | TIME | Scheduled booking time |
-| `status` | VARCHAR | `pending`, `confirmed`, `cancelled`, `completed` |
-| `notes` | TEXT | Additional notes or requirements |
-| `created_at` | TIMESTAMP | Record creation timestamp |
-
-#### 6. `leads`
-Tracks commercial interest and sales qualification status.
-
-| Field | Type | Description |
-|---|---|---|
-| `id` | UUID | Primary key |
-| `customer_id` | UUID | Foreign key referencing `customers.id` |
-| `source` | VARCHAR | Origin (`inbound_call`, `outbound_campaign`, `web`) |
-| `interest` | TEXT | Services or products requested |
-| `status` | VARCHAR | `new`, `contacted`, `qualified`, `converted`, `lost` |
-| `created_at` | TIMESTAMP | Record creation timestamp |
-
-#### 7. `follow_ups`
-Manages scheduled callback reminders and retry actions.
-
-| Field | Type | Description |
-|---|---|---|
-| `id` | UUID | Primary key |
-| `customer_id` | UUID | Foreign key referencing `customers.id` |
-| `call_id` | UUID | Foreign key referencing `calls.id` (optional) |
-| `scheduled_at` | TIMESTAMP | Target execution timestamp |
-| `status` | VARCHAR | `pending`, `completed`, `cancelled` |
-| `attempt_count` | INTEGER | Number of retry attempts made |
-| `notes` | TEXT | Context or outcome notes |
-
-#### 8. `business_settings`
-Configures business-level operating parameters and AI behavior.
-
-| Field | Type | Description |
-|---|---|---|
-| `id` | UUID | Primary key |
-| `business_name` | VARCHAR | Operating entity name |
-| `business_phone` | VARCHAR | Main telephony DID |
-| `business_hours` | JSONB | Weekly schedule and operating hours |
-| `timezone` | VARCHAR | Business timezone (e.g. `Asia/Kolkata`) |
-| `greeting_message` | TEXT | Initial voice prompt script |
-| `created_at` | TIMESTAMP | Record creation timestamp |
-
----
-
-## Directory Structure
+## Project Structure
 
 ```text
-voice-agent/
-│
-├── backend/
-│   ├── app/
-│   │   ├── main.py                    # Application entrypoint & WebSocket handler
-│   │   │
-│   │   ├── core/                      # Configuration and database connectivity
-│   │   │   ├── config.py              # Environment settings (Pydantic Settings)
-│   │   │   └── database.py            # SQLAlchemy engine, session maker, and Base
-│   │   │
-│   │   ├── database/
-│   │   │   ├── models/                # SQLAlchemy ORM models
-│   │   │   └── cruds/                 # Database query abstractions
-│   │   │
-│   │   ├── schemas/                   # Pydantic request/response models
-│   │   │   ├── calls.py
-│   │   │   ├── customers.py
-│   │   │   ├── appointments.py
-│   │   │   └── leads.py
-│   │   │
-│   │   ├── services/                  # Business logic layer
-│   │   │   ├── customer_service.py
-│   │   │   ├── call_service.py
-│   │   │   └── appointment_service.py
-│   │   │
-│   │   ├── tools/                     # LLM function tools for voice agent
-│   │   │   └── customer_tools.py
-│   │   │
-│   │   ├── voice/                     # Voice pipeline orchestrator
-│   │   │   ├── bot.py                 # Pipecat bot runner
-│   │   │   ├── pipeline.py            # STT, LLM, TTS pipeline definition
-│   │   │   ├── transport.py           # WebSocket audio transport
-│   │   │   ├── handlers.py            # Frame event handlers
-│   │   │   └── prompts.py             # System prompts and conversational rules
-│   │   │
-│   │   ├── integrations/              # External service adapters
-│   │   │   ├── calendar/              # Google Calendar API client
-│   │   │   ├── telephony/             # Exotel REST client (outbound calls & SMS)
-│   │   │   └── tts/                   # Custom voice adapters (Sarvam AI)
-│   │   │
-│   │   └── api/                       # REST API route handlers
-│   │       └── v1/
-│   │           ├── customers.py
-│   │           ├── calls.py
-│   │           ├── appointments.py
-│   │           ├── leads.py
-│   │           └── follow_ups.py
-│   │
-│   ├── alembic/                       # Database schema migrations
-│   │   ├── versions/
-│   │   └── env.py
-│   ├── alembic.ini                    # Alembic configuration
-│   ├── requirements.txt               # Backend Python dependencies
-│   └── .env                           # Environment variables
-│
-└── frontend/                          # Management dashboard (React)
+voice-agent-backend/
+├── alembic/
+│   ├── versions/                  # Migration scripts for customers and calls
+│   └── env.py                     # Alembic environment setup
+├── alembic.ini
+├── app/
+│   ├── api/v1/
+│   │   ├── webhook/
+│   │   │   └── call_webhook.py    # Call status webhook endpoint
+│   │   ├── appointments.py        # Placeholder (not yet implemented)
+│   │   ├── calls.py               # Call CRUD and query endpoints
+│   │   ├── customers.py           # Customer CRUD and search endpoints
+│   │   └── wehbook_routes.py      # Webhook router registration
+│   ├── core/
+│   │   ├── config.py              # Environment settings loader
+│   │   ├── database.py            # SQLAlchemy engine, SessionLocal, Base, get_db
+│   │   └── exceptions.py          # ResourceConflictError, ResourceNotFoundError
+│   ├── database/
+│   │   ├── cruds/                 # Database query helpers (calls, customers)
+│   │   └── models/                # SQLAlchemy models (Calls, Customer)
+│   ├── enumeration/
+│   │   └── calls.py               # CallDirection, CallStatus, TelephonyProvider
+│   ├── integrations/              # Empty placeholders (calendar, stt, telephony, tts)
+│   ├── schemas/                   # Pydantic schemas (calls, customers)
+│   ├── services/
+│   │   ├── appointment_service.py # Placeholder (not yet implemented)
+│   │   ├── call_service.py        # Call lifecycle & persistence logic
+│   │   └── customer_service.py    # Customer lookup, creation & update logic
+│   ├── tools/
+│   │   ├── mcp_client.py          # Pipecat MCPClient factory & connectivity test
+│   │   └── mcp_server.py          # FastMCP OpenAPI tool setup & allowlist
+│   ├── voice/
+│   │   ├── bot.py                 # VoiceBot entrypoint and initial greeting
+│   │   ├── handlers.py            # WebSocket connect/disconnect handlers
+│   │   ├── pipeline.py            # Pipecat VAD -> STT -> LLM -> TTS pipeline
+│   │   ├── prompts.py             # CRM assistant system prompt
+│   │   └── transport.py           # FastAPIWebsocketTransport + Exotel serializer
+│   └── main.py                    # FastAPI app, lifespan, exception handlers, /ws, /mcp
+├── .env-copy                      # Environment variable template
+├── README.md
+└── requirements.txt
 ```
 
----
+## Prerequisites
 
-## API Specifications
+- Python 3 (environment uses Python 3.14)
+- PostgreSQL database
+- Groq API key (LLM)
+- Deepgram API key (STT & TTS)
+- A public HTTPS/WSS tunnel (such as ngrok) when receiving live Exotel WebSocket streams and webhooks
 
-### Core Endpoints
+## Setup & Installation
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/` | Root health check |
-| `GET` | `/health` | System health and dependency status |
-| `WS` | `/ws` | Telephony WebSocket stream endpoint |
-| `POST` | `/webhooks/voice` | Webhook receiver for telephony events |
-
-### Customer Management
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/v1/customers` | List all customers with pagination |
-| `GET` | `/api/v1/customers/{id}` | Retrieve detailed customer profile |
-| `PUT` | `/api/v1/customers/{id}` | Update customer details |
-
-### Call Operations & Analytics
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/v1/calls` | List call records with status and filters |
-| `GET` | `/api/v1/calls/{id}` | Get call details by database UUID |
-| `GET` | `/api/v1/calls/sid/{call_sid}` | Get call details by Exotel SID |
-| `GET` | `/api/v1/calls/{id}/transcripts` | Retrieve full turn-by-turn conversation |
-| `GET` | `/api/v1/calls/{id}/summary` | Retrieve AI summary, intent, and outcome |
-
-### Appointments
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/v1/appointments` | List all booked appointments |
-| `POST` | `/api/v1/appointments` | Create a new appointment |
-| `PUT` | `/api/v1/appointments/{id}` | Update an existing appointment status |
-| `POST` | `/api/v1/appointments/availability` | Check available appointment slots |
-
-### Leads & Follow-ups
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/v1/leads` | List leads by stage (`new`, `qualified`, `converted`) |
-| `GET` | `/api/v1/follow-ups` | List pending and scheduled follow-ups |
-| `POST` | `/api/v1/follow-ups` | Schedule a manual or automated follow-up |
-
----
-
-## Technology Stack
-
-| Layer | Technology |
-|---|---|
-| **Web Framework** | Python 3.10+ / FastAPI / Uvicorn |
-| **Voice Pipeline** | Pipecat AI |
-| **Speech-to-Text (STT)** | Deepgram |
-| **Language Model (LLM)** | Groq (Llama 3) / OpenAI (GPT-4o) |
-| **Text-to-Speech (TTS)** | Deepgram / ElevenLabs / Sarvam AI |
-| **Telephony** | Exotel (WebSockets, Indian numbers & DLT) |
-| **Database** | PostgreSQL |
-| **ORM & Migrations** | SQLAlchemy & Alembic |
-| **Calendar Integration** | Google Calendar API |
-| **Task Scheduling** | Python Cron / Celery |
-| **Frontend Dashboard** | React |
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Python 3.10 or higher
-- PostgreSQL instance running locally or via Docker
-- API keys for:
-  - Deepgram (`DEEPGRAM_API_KEY`)
-  - Groq or OpenAI (`GROQ_API_KEY` / `OPENAI_API_KEY`)
-  - Exotel telephony credentials (Account SID, API Key, Token)
-
-### Environment Configuration
-
-Create a `.env` file in `backend/`:
-
-```env
-DATABASE_URL=postgresql://user:password@localhost:5432/voice_agent_db
-DEEPGRAM_API_KEY=your_deepgram_api_key
-GROQ_API_KEY=your_groq_api_key
-EXOTEL_ACCOUNT_SID=your_exotel_account_sid
-EXOTEL_API_KEY=your_exotel_api_key
-EXOTEL_API_TOKEN=your_exotel_api_token
-EXOTEL_CALLER_ID=your_registered_caller_id
-```
-
-### Database Migrations
-
-Apply database migrations using Alembic:
+### 1. Clone Repository
 
 ```bash
-cd backend
+git clone https://github.com/teamprofilics/voice-agent-backend.git
+cd voice-agent-backend
+```
+
+### 2. Create a virtual environment and install dependencies
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+### 3. Configure environment variables
+
+Copy `.env-copy` to `.env` in the repository root and fill in the required values:
+
+```bash
+cp .env-copy .env
+```
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `BASE_URL` | Yes | Base URL of this server (used by FastMCP OpenAPI routing and `MCPClient`, e.g. `http://localhost:8000` or your public tunnel URL) |
+| `LLM_API_KEY` | Yes | Groq API key used by `GroqLLMService` |
+| `MODEL_NAME` | Yes | Groq model name passed to `GroqLLMService` |
+| `DEEPGRAM_API_KEY` | No* | Deepgram API key used by `DeepgramFluxSTTService` and `DeepgramFluxTTSService` (*optional in config schema, required for voice STT/TTS) |
+| `VOICE` | Yes | Deepgram Flux TTS voice identifier |
+| `DATABASE_URL` | Yes | PostgreSQL SQLAlchemy connection URL |
+
+> **Database driver note**: `requirements.txt` installs `psycopg` (`psycopg[binary]`), which uses the `postgresql+psycopg://...` URL scheme. If your `DATABASE_URL` uses `postgresql+psycopg2://...` (as shown in `.env-copy`), make sure `psycopg2` / `psycopg2-binary` is installed or switch the scheme to `postgresql+psycopg://`.
+
+### 4. Run database migrations
+
+Run Alembic from the `voice-agent-backend/` directory (so `alembic/env.py` can resolve `app/` and `.env`):
+
+```bash
 alembic upgrade head
 ```
 
-### Running the Application
+### 5. Start the server
 
-Start the FastAPI application with Uvicorn:
+Run Uvicorn from `voice-agent-backend/` with `--app-dir app` so imports like `core.*`, `voice.*`, `api.*`, and `tools.*` resolve while `.env` is read from the working directory:
 
 ```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn main:app --app-dir app --host 0.0.0.0 --port 8000 --reload
 ```
 
 Interactive API documentation will be available at:
 - Swagger UI: `http://localhost:8000/docs`
 - ReDoc: `http://localhost:8000/redoc`
+
+## Architecture & Call Flow
+
+1. **Startup & MCP Registration (`app/main.py`, `app/tools/mcp_server.py`)**:
+   - During application lifespan startup, `register_crm_tools` converts the FastAPI OpenAPI spec into MCP tools via `OpenAPIProvider` using `settings.base_url`.
+   - The MCP ASGI app is mounted at `/mcp`.
+   - Only tools listed in `ALLOWED_TOOLS` remain enabled:
+     - `get_customer_by_phone_number_api_v1_customers_phone`
+     - `get_customer_by_id_api_v1_customers`
+     - `update_customer_details_api_v1_customers`
+
+2. **Inbound Voice Call (`WS /ws`, `app/voice/`)**:
+   - `parse_telephony_websocket` inspects the incoming stream. Transports other than `"exotel"` are rejected with WebSocket close code `1003`.
+   - `CallService.handle_call_start` looks up or registers the `Customer` by caller phone number (defaulting to `"anonymous"` if absent) and creates an `inbound` / `connected` `Calls` record.
+   - `VoiceBot` initializes `FastAPIWebsocketTransport` with `ExotelFrameSerializer` (`add_wav_header=False`) at 8 kHz audio sample rate, sends an initial greeting (personalized with `customer.name` when available), and runs the Pipecat pipeline:
+     ```text
+     Exotel Audio In -> Silero VAD -> Deepgram Flux STT -> Groq LLM (+ MCP Tools) -> Deepgram Flux TTS -> Exotel Audio Out
+     ```
+   - `SYSTEM_PROMPT` injects `customer_id` and `customer_phone_number` so the assistant fetches existing details first, asks for missing name/email one question at a time, and confirms before updating the CRM.
+
+3. **Call Completion Webhook (`GET /api/v1/webhooks/call/status/{provider}`)**:
+   - Parses `CallSid`, `Stream[Status]`, `Stream[Duration]`, and `Stream[RecordingUrl]` query parameters and updates the call record's `call_status`, `duration`, `recording_url`, and computed `end_time`.
+
+## API Endpoints
+
+### Health, WebSocket & MCP
+
+| Method / Protocol | Path | Description |
+| --- | --- | --- |
+| `GET` | `/` | Health check (`{"message": "AI Voice Agent API is running"}`) |
+| `WS` | `/ws` | Exotel telephony WebSocket endpoint |
+| `MOUNT` | `/mcp` | FastMCP HTTP endpoint exposing allowed CRM tools |
+
+### Customers (`/api/v1/customers`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/v1/customers/` | Create a customer (`phone_number`, optional `name`, `email`) |
+| `GET` | `/api/v1/customers/` | List customers with search (`search_query`), `customer_id`, sorting (`sort_by`, `sort_order`), and pagination (`page`, `limit`) |
+| `GET` | `/api/v1/customers/phone/{phone_number}` | Retrieve a customer by phone number |
+| `GET` | `/api/v1/customers/{id}` | Retrieve a customer by UUID |
+| `PATCH` | `/api/v1/customers/{customer_id}` | Update customer `phone_number`, `name`, and/or `email` |
+| `DELETE` | `/api/v1/customers/{id}` | Delete a customer (cascades to call records) |
+
+### Calls (`/api/v1/calls`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/v1/calls/` | Create a call record |
+| `GET` | `/api/v1/calls/` | List calls with optional filters (`call_status`, `call_direction`, `customer_id`, `telephony`, `page`, `limit`) |
+| `GET` | `/api/v1/calls/sid/{call_sid}` | Retrieve a call by telephony `call_sid` |
+| `GET` | `/api/v1/calls/customer/{id}` | List all calls for a customer |
+| `GET` | `/api/v1/calls/{call_id}` | Retrieve a call by UUID |
+| `PATCH` | `/api/v1/calls/{call_id}` | Update call status, `end_time`, or `duration` |
+| `DELETE` | `/api/v1/calls/{call_id}` | Delete a call record |
+
+### Webhooks (`/api/v1/webhooks/call`)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/v1/webhooks/call/status/{provider}` | Update call status, duration, and recording URL from telephony query params (`provider`: `exotel`, `twilio`, `plivo`, `telnyx`) |
+
+## Database Schema
+
+- **`customers`**: `id` (UUID PK), `name` (nullable string), `phone_number` (unique indexed string, non-null), `email` (nullable string), `created_at`, `updated_at`.
+- **`calls`**: `id` (UUID PK), `customer_id` (UUID FK -> `customers.id`), `call_sid` (unique indexed string), `telephony` (`exotel`, `twilio`, `plivo`, `telnyx`), `call_direction` (`inbound`, `outbound`), `from_number`, `to_number`, `call_status` (`initiated`, `ringing`, `connected`, `completed`, `failed`, `busy`, `not-answered`), `start_time`, `end_time`, `duration`, `recording_url`, `created_at`, `updated_at`.
+
+## Verifying MCP Tool Discovery
+
+With the FastAPI server running and `BASE_URL` configured in `.env`, you can verify MCP connectivity and inspect discovered tools:
+
+```bash
+PYTHONPATH=app python -m tools.mcp_client
+```
+
+## Error Handling
+
+`app/main.py` maps domain and database exceptions to JSON HTTP responses:
+
+- `ValueError` / `SQLAlchemy DataError` -> `400 Bad Request`
+- `ResourceNotFoundError` -> `404 Not Found`
+- `ResourceConflictError` / `SQLAlchemy IntegrityError` -> `409 Conflict`

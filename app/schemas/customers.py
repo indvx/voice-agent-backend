@@ -18,8 +18,15 @@ class UpdateCustomer(BaseModel):
     name: Optional[str] = None
     email: Optional[str] = None
 
-
 class CustomerResponse(BaseModel):
+    id: UUID
+    name: Optional[str] = None
+    email: Optional[str] = None
+    phone_number: str
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+class CustomerWithCallResponse(BaseModel):
     id: UUID
     name: Optional[str] = None
     email: Optional[str] = None

@@ -9,7 +9,6 @@ from core.database import get_db
 from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 from schemas.calls import CallResponse, CreateCall, UpdateCall
 from services.call_service import CallService
-from services.customer_service import CustomerService
 
 logger = logging.getLogger(__name__)
 
@@ -90,22 +89,14 @@ def get_call_by_sid(
 
 
 @router.get(
-    "/customer/{customer_id}",
+    "/customer/{id}",
     response_model=List[CallResponse],
     summary="Get all calls for a customer",
 )
-def get_calls_by_customer(
+def get_calls_by_customer_id(
     customer_id: UUID,
     db: Session = Depends(get_db),
 ):
-    customer_service = CustomerService(db)
-    customer = customer_service.get_by_id(customer_id)
-    if not customer:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Customer with id {customer_id} not found",
-        )
-
     call_service = CallService(db)
     return call_service.get_calls_by_customer(customer_id)
 

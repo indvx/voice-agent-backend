@@ -9,30 +9,30 @@ from pipecat.processors.aggregators.llm_response_universal import (
 from pipecat.processors.audio.vad_processor import VADProcessor
 from pipecat.services.groq.llm import GroqLLMService
 # from pipecat.services.groq.stt import GroqSTTService
-# from pipecat.services.groq.tts import GroqTTSService
+from pipecat.services.groq.tts import GroqTTSService
 from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
 from pipecat.services.deepgram.flux.tts import DeepgramFluxTTSService
 
 from core.config import settings
 from voice.prompts import SYSTEM_PROMPT
-from tools.customer_tools import (
-    get_customer_information,
-    check_missing_customer_details,
-    update_customer_information,
-)
+from tools.mcp_client import create_mcp_client
 logger = logging.getLogger(__name__)
 
 
 class VoicePipeline:
 
-    def __init__(self):
+    def __init__(self, customer = None):
         self.vad = None
         self.stt = None
         self.llm = None
         self.tts = None
         self.context = None
+        self.customer = customer
 
-    def build(self, transport):
+    async def build(self, transport):
+        
+        client = create_mcp_client()
+        tools = await client.tools()
 
         self.vad = VADProcessor(
             vad_analyzer=SileroVADAnalyzer()
@@ -72,14 +72,13 @@ class VoicePipeline:
             [
                 {
                     "role": "system",
-                    "content": SYSTEM_PROMPT,
+                    "content": SYSTEM_PROMPT.format(
+                        customer_phone_number = self.customer.phone_number if self.customer else None,
+                        customer_id = self.customer.id if self.customer else None
+                    ),
                 }
             ],
-            tools=[
-                get_customer_information,
-                check_missing_customer_details,
-                update_customer_information,
-            ],
+            tools=tools,
         )
 
         context_pair = LLMContextAggregatorPair(self.context)

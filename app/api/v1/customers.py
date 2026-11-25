@@ -6,9 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from core.database import get_db
-from schemas.calls import CallResponse
 from schemas.customers import CreateCustomer, CustomerResponse, UpdateCustomer
-from services.call_service import CallService
 from services.customer_service import CustomerService
 
 logger = logging.getLogger(__name__)
@@ -67,7 +65,7 @@ def get_all_customers(
     response_model=CustomerResponse,
     summary="Get customer by phone number",
 )
-def get_customer_by_phone(
+def get_customer_by_phone_number(
     phone_number: str,
     db: Session = Depends(get_db),
 ):
@@ -82,16 +80,16 @@ def get_customer_by_phone(
 
 
 @router.get(
-    "/{customer_id}",
+    "/{id}",
     response_model=CustomerResponse,
     summary="Get customer by ID",
 )
-def get_customer(
-    customer_id: UUID,
+def get_customer_by_id(
+    id: UUID,
     db: Session = Depends(get_db),
 ):
     customer_service = CustomerService(db)
-    customer = customer_service.get_by_id(customer_id)
+    customer = customer_service.get_by_id(id)
     if not customer:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -105,7 +103,7 @@ def get_customer(
     response_model=CustomerResponse,
     summary="Update customer details",
 )
-def update_customer(
+def update_customer_details(
     customer_id: UUID,
     customer_in: UpdateCustomer,
     db: Session = Depends(get_db),
@@ -126,16 +124,16 @@ def update_customer(
 
 
 @router.delete(
-    "/{customer_id}",
+    "/{id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete customer",
 )
 def delete_customer(
-    customer_id: UUID,
+    id: UUID,
     db: Session = Depends(get_db),
 ):
     customer_service = CustomerService(db)
-    customer = customer_service.get_by_id(customer_id)
+    customer = customer_service.get_by_id(id)
     if not customer:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -145,24 +143,3 @@ def delete_customer(
     customer_service.delete(customer)
     logger.info("Deleted customer %s", customer_id)
     return None
-
-
-@router.get(
-    "/{customer_id}/calls",
-    response_model=List[CallResponse],
-    summary="Get all calls for customer",
-)
-def get_customer_calls(
-    customer_id: UUID,
-    db: Session = Depends(get_db),
-):
-    customer_service = CustomerService(db)
-    customer = customer_service.get_by_id(customer_id)
-    if not customer:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Customer with id {customer_id} not found",
-        )
-
-    call_service = CallService(db)
-    return call_service.get_calls_by_customer(customer_id)
