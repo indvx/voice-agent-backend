@@ -1,15 +1,20 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import List, Optional
+from typing import Optional
+
 
 class Settings(BaseSettings):
-    
+
     base_url: str
-    
+
+    # LLM (Groq)
     llm_api_key: str
     model_name: str
-    voice: str
-    deepgram_api_key: Optional[str] = None
 
+    # TTS / STT
+    deepgram_api_key: Optional[str] = None
+    voice: str
+
+    # Database
     database_url: str
 
     model_config = SettingsConfigDict(

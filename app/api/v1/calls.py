@@ -37,6 +37,7 @@ def create_call(
         call_direction=call_in.call_direction or CallDirection.INBOUND,
         call_status=call_in.call_status or CallStatus.INITIATED,
         telephony=call_in.telephony or TelephonyProvider.EXOTEL,
+        recording_url=call_in.recording_url,
     )
     logger.info("Created call record %s via API", call.id)
     return call
@@ -48,7 +49,7 @@ def create_call(
     summary="List calls",
 )
 def list_calls(
-    search: Optional[str] = Query(None, description="Search query"),
+    search: Optional[str] = Query(None, description="Search by call_sid, from_number, or to_number"),
     call_status: Optional[CallStatus] = Query(None, description="Filter by status"),
     call_direction: Optional[CallDirection] = Query(None, description="Filter by direction"),
     customer_id: Optional[UUID] = Query(None, description="Filter by customer ID"),
@@ -62,6 +63,7 @@ def list_calls(
     return call_service.get_all(
         skip=skip,
         limit=limit,
+        search=search,
         status=call_status,
         direction=call_direction,
         customer_id=customer_id,
@@ -89,7 +91,7 @@ def get_call_by_sid(
 
 
 @router.get(
-    "/customer/{id}",
+    "/customer/{customer_id}",
     response_model=List[CallResponse],
     summary="Get all calls for a customer",
 )
@@ -149,10 +151,13 @@ def update_call(
                 detail="Call duration cannot be negative",
             )
         call.duration = call_in.duration
+    if call_in.recording_url is not None:
+        call.recording_url = call_in.recording_url
 
     updated = call_service.update(call)
     logger.info("Updated call record %s", call_id)
     return updated
+
 
 @router.delete(
     "/{call_id}",
