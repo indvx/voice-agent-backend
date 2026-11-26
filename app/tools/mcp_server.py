@@ -1,7 +1,7 @@
 import logging
 from fastmcp import FastMCP
 from fastmcp.server.providers.openapi import OpenAPIProvider
-from core.config import settings
+from app.core.config import settings
 from copy import deepcopy
 
 logger = logging.getLogger(__name__)

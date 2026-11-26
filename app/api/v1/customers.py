@@ -5,9 +5,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from core.database import get_db
-from schemas.customers import CreateCustomer, CustomerResponse, UpdateCustomer
-from services.customer_service import CustomerService
+from app.core.database import get_db
+from app.schemas.customers import CreateCustomer, CustomerResponse, UpdateCustomer
+from app.services.customer_service import CustomerService
 
 logger = logging.getLogger(__name__)
 

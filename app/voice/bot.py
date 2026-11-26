@@ -5,9 +5,9 @@ from pipecat.pipeline.worker import PipelineWorker
 from pipecat.pipeline.task import PipelineParams
 from pipecat.workers.runner import WorkerRunner
 
-from voice.transport import VoiceTransport
-from voice.pipeline import VoicePipeline
-from voice.handlers import VoiceEventHandlers
+from app.voice.transport import VoiceTransport
+from app.voice.pipeline import VoicePipeline
+from app.voice.handlers import VoiceEventHandlers
 
 logger = logging.getLogger(__name__)
 

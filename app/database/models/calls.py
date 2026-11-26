@@ -4,8 +4,8 @@ from sqlalchemy import Column, DateTime, Enum, ForeignKey, Integer, String, Uuid
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
-from core.database import Base
-from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
+from app.core.database import Base
+from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 
 
 class Calls(Base):

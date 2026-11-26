@@ -5,8 +5,8 @@ import uuid
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from database.models.calls import Calls
-from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
+from app.database.models.calls import Calls
+from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 
 
 def create_call(

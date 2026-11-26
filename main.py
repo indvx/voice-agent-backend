@@ -11,15 +11,15 @@ from contextlib import asynccontextmanager
 from pipecat.runner.utils import parse_telephony_websocket
 from sqlalchemy.orm import Session
 
-from core.database import get_db
-from enumeration.calls import CallStatus
-from services.call_service import CallService
-from core.exceptions import ResourceConflictError, ResourceNotFoundError
-from api.v1.customers import router as customers_router
-from api.v1.calls import router as calls_router
-from api.v1.wehbook_routes import router as webhook_router
-from voice.bot import VoiceBot
-from tools.mcp_server import mcp, register_crm_tools
+from app.core.database import get_db
+from app.enumeration.calls import CallStatus
+from app.services.call_service import CallService
+from app.core.exceptions import ResourceConflictError, ResourceNotFoundError
+from app.api.v1.customers import router as customers_router
+from app.api.v1.calls import router as calls_router
+from app.api.v1.wehbook_routes import router as webhook_router
+from app.voice.bot import VoiceBot
+from app.tools.mcp_server import mcp, register_crm_tools
 
 logging.basicConfig(
     level=logging.DEBUG,

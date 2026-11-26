@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from api.v1.webhook.call_webhook import router as call_webhook_router
+from app.api.v1.webhook.call_webhook import router as call_webhook_router
 
 router = APIRouter()
 

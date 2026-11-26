@@ -5,12 +5,12 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from core.exceptions import ResourceConflictError, ResourceNotFoundError
-from database.cruds import calls as call_crud
-from database.models.calls import Calls
-from database.models.customers import Customer
-from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
-from services.customer_service import CustomerService
+from app.core.exceptions import ResourceConflictError, ResourceNotFoundError
+from app.database.cruds import calls as call_crud
+from app.database.models.calls import Calls
+from app.database.models.customers import Customer
+from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
+from app.services.customer_service import CustomerService
 
 logger = logging.getLogger(__name__)
 

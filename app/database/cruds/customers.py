@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from database.models.customers import Customer
+from app.database.models.customers import Customer
 
 def create_customer(
     db: Session,

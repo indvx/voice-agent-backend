@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from schemas.calls import Call
+from app.schemas.calls import Call
 
 
 class CreateCustomer(BaseModel):

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
+from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 
 
 class Customer(BaseModel):

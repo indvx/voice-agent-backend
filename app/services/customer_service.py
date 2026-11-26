@@ -4,9 +4,9 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from core.exceptions import ResourceConflictError
-from database.cruds import customers as customer_crud
-from database.models.customers import Customer
+from app.core.exceptions import ResourceConflictError
+from app.database.cruds import customers as customer_crud
+from app.database.models.customers import Customer
 
 logger = logging.getLogger(__name__)
 

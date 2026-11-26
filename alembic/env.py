@@ -1,15 +1,10 @@
-import os
-import sys
 from logging.config import fileConfig
-
-sys.path.insert(0, os.path.abspath("app"))
-sys.path.insert(0, os.path.abspath("."))
 
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
-from core.database import Base, engine
+from app.core.database import Base, engine
 from alembic import context
-from database.models import Customer, Calls
+from app.database.models import Customer, Calls
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

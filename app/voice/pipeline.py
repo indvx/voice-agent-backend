@@ -13,9 +13,9 @@ from pipecat.services.groq.tts import GroqTTSService
 from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
 from pipecat.services.deepgram.flux.tts import DeepgramFluxTTSService
 
-from core.config import settings
-from voice.prompts import SYSTEM_PROMPT
-from tools.mcp_client import create_mcp_client
+from app.core.config import settings
+from app.voice.prompts import SYSTEM_PROMPT
+from app.tools.mcp_client import create_mcp_client
 logger = logging.getLogger(__name__)
 
 

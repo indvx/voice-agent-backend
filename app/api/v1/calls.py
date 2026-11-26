@@ -5,10 +5,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from core.database import get_db
-from enumeration.calls import CallDirection, CallStatus, TelephonyProvider
-from schemas.calls import CallResponse, CreateCall, UpdateCall
-from services.call_service import CallService
+from app.core.database import get_db
+from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
+from app.schemas.calls import CallResponse, CreateCall, UpdateCall
+from app.services.call_service import CallService
 
 logger = logging.getLogger(__name__)
 

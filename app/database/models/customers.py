@@ -5,7 +5,7 @@ from sqlalchemy import Column, DateTime, String, Uuid
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
-from core.database import Base
+from app.core.database import Base
 
 
 class Customer(Base):
