@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Optional
 import uuid
@@ -29,6 +29,7 @@ class CallService:
         call_direction: CallDirection = CallDirection.INBOUND,
         call_status: CallStatus = CallStatus.CONNECTED,
         telephony: TelephonyProvider = TelephonyProvider.EXOTEL,
+        recording_url: Optional[str] = None,
     ) -> Calls:
         call_sid = call_sid.strip() if call_sid else ""
         from_number = from_number.strip() if from_number else ""
@@ -55,6 +56,7 @@ class CallService:
             call_direction=call_direction,
             call_status=call_status,
             telephony=telephony,
+            recording_url=recording_url,
         )
 
     def get_by_id(self, call_id: uuid.UUID) -> Optional[Calls]:
@@ -67,6 +69,7 @@ class CallService:
         self,
         skip: int = 0,
         limit: int = 50,
+        search: Optional[str] = None,
         status: Optional[CallStatus] = None,
         direction: Optional[CallDirection] = None,
         customer_id: Optional[uuid.UUID] = None,
@@ -76,6 +79,7 @@ class CallService:
             db=self.db,
             skip=skip,
             limit=limit,
+            search=search,
             call_status=status,
             call_direction=direction,
             customer_id=customer_id,
@@ -133,24 +137,28 @@ class CallService:
             logger.info("Created call record id=%s for call_sid=%s (telephony=%s)", call.id, call_sid, provider)
 
         return customer, call
-    
+
     def handle_call_end(
         self,
         call_sid: str,
-        status: CallStatus = CallStatus.COMPLETED,
-        duration: int = 0,
-        recording_url: str = "",
+        status: Optional[CallStatus] = None,
+        duration: Optional[int] = None,
+        recording_url: Optional[str] = None,
     ) -> Optional[Calls]:
         call = self.get_by_sid(call_sid)
         if not call:
             raise ResourceNotFoundError(f"Call with SID {call_sid} not found")
-        
-        # Exotel provides duration in seconds; compute end time relative to start time
-        end_time = call.start_time + timedelta(seconds=float(duration))
-        
-        call.call_status = status
-        call.duration = duration
-        call.recording_url = recording_url
-        call.end_time = end_time
-        call = self.update(call)
-        return call
+
+        if status is not None:
+            call.call_status = status
+
+        if duration is not None:
+            call.duration = duration
+            call.end_time = call.start_time + timedelta(seconds=duration)
+        elif call.end_time is None:
+            call.end_time = datetime.now(timezone.utc)
+
+        if recording_url and recording_url.strip():
+            call.recording_url = recording_url.strip()
+
+        return self.update(call)

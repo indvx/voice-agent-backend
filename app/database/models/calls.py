@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
+
 from sqlalchemy import Column, DateTime, Enum, ForeignKey, Integer, String, Uuid
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -12,7 +13,12 @@ class Calls(Base):
     __tablename__ = "calls"
 
     id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    customer_id = Column(Uuid(as_uuid=True), ForeignKey("customers.id"), nullable=False, index=True)
+    customer_id = Column(
+        Uuid(as_uuid=True),
+        ForeignKey("customers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     call_sid = Column(String, nullable=False, unique=True, index=True)
     # Store enum values as lowercase strings in the database
     telephony = Column(
@@ -34,25 +40,25 @@ class Calls(Base):
         default=CallStatus.INITIATED,
     )
     start_time = Column(
-        DateTime,
+        DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=lambda: datetime.now(timezone.utc),
         server_default=func.now(),
     )
-    end_time = Column(DateTime, nullable=True)
+    end_time = Column(DateTime(timezone=True), nullable=True)
     duration = Column(Integer, nullable=True)
     recording_url = Column(String, nullable=True)
     created_at = Column(
-        DateTime,
+        DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=lambda: datetime.now(timezone.utc),
         server_default=func.now(),
     )
     updated_at = Column(
-        DateTime,
+        DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
         server_default=func.now(),
     )
 

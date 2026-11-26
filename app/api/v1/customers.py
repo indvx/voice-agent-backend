@@ -41,8 +41,8 @@ def create_customer(
     summary="Get all customers",
 )
 def get_all_customers(
-    search_query: str = Query(None, description="Search query for customer name or phone number"),
-    customer_id: UUID = Query(None, description="Customer ID"),
+    search_query: Optional[str] = Query(None, description="Search query for customer name or phone number"),
+    customer_id: Optional[UUID] = Query(None, description="Customer ID"),
     sort_by: str = Query("created_at", description="Field to sort by"),
     sort_order: Literal["asc", "desc"] = Query("desc", description="Sort order (asc or desc)"),
     page: int = Query(1, ge=1),
@@ -80,16 +80,16 @@ def get_customer_by_phone_number(
 
 
 @router.get(
-    "/{id}",
+    "/{customer_id}",
     response_model=CustomerResponse,
     summary="Get customer by ID",
 )
 def get_customer_by_id(
-    id: UUID,
+    customer_id: UUID,
     db: Session = Depends(get_db),
 ):
     customer_service = CustomerService(db)
-    customer = customer_service.get_by_id(id)
+    customer = customer_service.get_by_id(customer_id)
     if not customer:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -124,16 +124,16 @@ def update_customer_details(
 
 
 @router.delete(
-    "/{id}",
+    "/{customer_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete customer",
 )
 def delete_customer(
-    id: UUID,
+    customer_id: UUID,
     db: Session = Depends(get_db),
 ):
     customer_service = CustomerService(db)
-    customer = customer_service.get_by_id(id)
+    customer = customer_service.get_by_id(customer_id)
     if not customer:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

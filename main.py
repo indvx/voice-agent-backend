@@ -2,22 +2,21 @@ import typing as t
 import logging
 import os
 
+from contextlib import asynccontextmanager
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Depends, Request, status
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request, status
 from fastapi.responses import JSONResponse
 from fastmcp.utilities.lifespan import combine_lifespans
 from sqlalchemy.exc import DataError, IntegrityError
-from contextlib import asynccontextmanager
 from pipecat.runner.utils import parse_telephony_websocket
-from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db_session
 from app.enumeration.calls import CallStatus
 from app.services.call_service import CallService
 from app.core.exceptions import ResourceConflictError, ResourceNotFoundError
 from app.api.v1.customers import router as customers_router
 from app.api.v1.calls import router as calls_router
-from app.api.v1.wehbook_routes import router as webhook_router
+from app.api.v1.webhook_routes import router as webhook_router
 from app.voice.bot import VoiceBot
 from app.tools.mcp_server import mcp, register_crm_tools
 
@@ -94,41 +93,42 @@ app.include_router(webhook_router, prefix="/api/v1")
 async def home():
     return {"message": "AI Voice Agent API is running"}
 
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
 
 # Mount MCP
 app.mount("/mcp", mcp_app)
 
 @app.websocket("/ws")
-async def websocket(
-    websocket: WebSocket,
-    db: Session = Depends(get_db)
-):
+async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     call_sid = None
     call_status = CallStatus.FAILED
-    call_service = CallService(db)
 
     try:
         transport_type, call_data = await parse_telephony_websocket(websocket)
 
         # Close connection if the transport is not recognized (1003: unsupported data)
-        if transport_type != "exotel":
+        if transport_type not in ("exotel", "telnyx"):
             logger.warning("Unsupported transport: %s", transport_type)
             await websocket.close(code=1003)
             return
 
         call_sid = call_data.get("call_id") or call_data.get("call_sid")
-        logger.info("Incoming call: %s", call_sid)
+        logger.info("Incoming call: %s (transport: %s)", call_sid, transport_type)
 
-        # Initialize customer and call records before handing off to the voice bot
-        customer, call = call_service.handle_call_start(call_data)
-        
+        with get_db_session() as db:
+            call_service = CallService(db)
+            customer, call = call_service.handle_call_start(call_data)
+
         bot = VoiceBot(websocket=websocket, call_data=call_data, customer=customer)
-        
-        logger.info("Before starting voice bot")
+
+        logger.info("Starting voice bot for call: %s", call_sid)
         await bot.run()
-        logger.info("Voice bot finished")
-        
+        logger.info("Voice bot finished for call: %s", call_sid)
+
         call_status = CallStatus.COMPLETED
 
     except WebSocketDisconnect:
@@ -138,4 +138,20 @@ async def websocket(
         logger.exception("Error while processing call: %s", call_sid)
 
     finally:
-        logger.info("Starting call finalization: %s", call_sid)
+        if call_sid:
+            logger.info("Finalizing call record: %s (status: %s)", call_sid, call_status)
+            try:
+                with get_db_session() as db:
+                    call_service = CallService(db)
+                    existing = call_service.get_by_sid(call_sid)
+                    if existing and existing.call_status not in (
+                        CallStatus.COMPLETED,
+                        CallStatus.FAILED,
+                        CallStatus.NOT_ANSWERED,
+                    ):
+                        call_service.handle_call_end(
+                            call_sid=call_sid,
+                            status=call_status,
+                        )
+            except Exception:
+                logger.exception("Failed to finalize call record: %s", call_sid)

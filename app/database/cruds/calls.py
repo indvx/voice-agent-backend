@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 import uuid
 
@@ -18,6 +18,7 @@ def create_call(
     call_direction: CallDirection = CallDirection.INBOUND,
     call_status: CallStatus = CallStatus.CONNECTED,
     telephony: TelephonyProvider = TelephonyProvider.EXOTEL,
+    recording_url: Optional[str] = None,
 ) -> Calls:
 
     call = Calls(
@@ -28,7 +29,8 @@ def create_call(
         to_number=to_number,
         call_direction=call_direction,
         call_status=call_status,
-        start_time=datetime.utcnow(),
+        recording_url=recording_url,
+        start_time=datetime.now(timezone.utc),
     )
     db.add(call)
     try:
@@ -52,6 +54,7 @@ def get_all_calls(
     db: Session,
     skip: int = 0,
     limit: int = 50,
+    search: Optional[str] = None,
     call_status: Optional[CallStatus] = None,
     call_direction: Optional[CallDirection] = None,
     customer_id: Optional[uuid.UUID] = None,
@@ -66,6 +69,15 @@ def get_all_calls(
         limit = 100
 
     query = db.query(Calls)
+
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            Calls.call_sid.ilike(term)
+            | Calls.from_number.ilike(term)
+            | Calls.to_number.ilike(term)
+        )
+
     if call_status:
         query = query.filter(Calls.call_status == call_status)
     if call_direction:
