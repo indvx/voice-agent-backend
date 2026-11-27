@@ -16,12 +16,14 @@ from app.services.customer_service import CustomerService
 
 logger = logging.getLogger(__name__)
 
-# Short-lived in-memory lookup so an outbound call's optional purpose reaches /ws without a DB column
-_OUTBOUND_PURPOSES: dict[str, str] = {}
-def pop_outbound_purpose(call_sid: Optional[str]) -> Optional[str]:
-    if not call_sid:
+
+def clean_call_purpose(purpose: Optional[str], required: bool = False) -> Optional[str]:
+    cleaned = purpose.strip() if purpose else ""
+    if not cleaned:
+        if required:
+            raise ValueError("Call purpose cannot be empty")
         return None
-    return _OUTBOUND_PURPOSES.pop(call_sid, None)
+    return cleaned[:255]
 
 
 class CallService:
@@ -38,6 +40,7 @@ class CallService:
         call_direction: CallDirection = CallDirection.INBOUND,
         call_status: CallStatus = CallStatus.CONNECTED,
         telephony: TelephonyProvider = TelephonyProvider.EXOTEL,
+        purpose: Optional[str] = None,
         recording_url: Optional[str] = None,
     ) -> Calls:
         call_sid = call_sid.strip() if call_sid else ""
@@ -65,6 +68,7 @@ class CallService:
             call_direction=call_direction,
             call_status=call_status,
             telephony=telephony,
+            purpose=clean_call_purpose(purpose),
             recording_url=recording_url,
         )
 
@@ -77,14 +81,13 @@ class CallService:
         if not customer:
             raise ResourceNotFoundError(f"Customer with id {customer_id} not found")
 
-        cleaned_purpose = purpose.strip() if purpose else None
+        cleaned_purpose = clean_call_purpose(purpose)
 
         # Dial Exotel before creating DB records so a failed provider call leaves no orphan rows
         call_sid = await initiate_exotel_call(
             to_number=customer.phone_number,
             custom_field=cleaned_purpose,
         )
-
 
         from_number = clean_phone_number(settings.exotel_caller_id or "")
         call = self.create_call(
@@ -95,12 +98,18 @@ class CallService:
             call_direction=CallDirection.OUTBOUND,
             call_status=CallStatus.INITIATED,
             telephony=TelephonyProvider.EXOTEL,
+            purpose=cleaned_purpose,
         )
-        if cleaned_purpose:
-            _OUTBOUND_PURPOSES[call_sid] = cleaned_purpose
 
         logger.info("Initiated outbound call id=%s call_sid=%s to=%s", call.id, call_sid, customer.phone_number)
         return call
+
+    def update_purpose(self, call_id: uuid.UUID, purpose: str) -> Calls:
+        call = self.get_by_id(call_id)
+        if not call:
+            raise ResourceNotFoundError(f"Call with id {call_id} not found")
+        call.purpose = clean_call_purpose(purpose, required=True)
+        return self.update(call)
 
     def get_by_id(self, call_id: uuid.UUID) -> Optional[Calls]:
         return call_crud.get_call_by_id(self.db, call_id)
@@ -212,7 +221,6 @@ class CallService:
         if not call:
             raise ResourceNotFoundError(f"Call with SID {call_sid} not found")
 
-        _OUTBOUND_PURPOSES.pop(call_sid, None)
         if status is not None:
             call.call_status = status
 

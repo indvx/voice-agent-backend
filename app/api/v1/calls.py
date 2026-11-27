@@ -7,8 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
-from app.schemas.calls import CallResponse, CreateCall, OutboundCallRequest, UpdateCall
-from app.services.call_service import CallService
+from app.schemas.calls import (
+    CallResponse,
+    CreateCall,
+    OutboundCallRequest,
+    UpdateCall,
+    UpdateCallPurpose,
+)
+from app.services.call_service import CallService, clean_call_purpose
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +43,7 @@ def create_call(
         call_direction=call_in.call_direction or CallDirection.INBOUND,
         call_status=call_in.call_status or CallStatus.INITIATED,
         telephony=call_in.telephony or TelephonyProvider.EXOTEL,
+        purpose=call_in.purpose,
         recording_url=call_in.recording_url,
     )
     logger.info("Created call record %s via API", call.id)
@@ -170,11 +177,29 @@ def update_call(
                 detail="Call duration cannot be negative",
             )
         call.duration = call_in.duration
+    if call_in.purpose is not None:
+        call.purpose = clean_call_purpose(call_in.purpose, required=True)
     if call_in.recording_url is not None:
         call.recording_url = call_in.recording_url
 
     updated = call_service.update(call)
     logger.info("Updated call record %s", call_id)
+    return updated
+
+
+@router.patch(
+    "/{call_id}/purpose",
+    response_model=CallResponse,
+    summary="Update call purpose",
+)
+def update_call_purpose(
+    call_id: UUID,
+    purpose_in: UpdateCallPurpose,
+    db: Session = Depends(get_db),
+):
+    call_service = CallService(db)
+    updated = call_service.update_purpose(call_id=call_id, purpose=purpose_in.purpose)
+    logger.info("Updated purpose for call record %s", call_id)
     return updated
 
 

@@ -16,8 +16,9 @@ def create_call(
     from_number: str,
     to_number: str,
     call_direction: CallDirection = CallDirection.INBOUND,
-    call_status: CallStatus = CallStatus.CONNECTED,
+    call_status: CallStatus = CallStatus.INITIATED,
     telephony: TelephonyProvider = TelephonyProvider.EXOTEL,
+    purpose: Optional[str] = None,
     recording_url: Optional[str] = None,
 ) -> Calls:
 
@@ -29,6 +30,7 @@ def create_call(
         to_number=to_number,
         call_direction=call_direction,
         call_status=call_status,
+        purpose=purpose,
         recording_url=recording_url,
         start_time=datetime.now(timezone.utc),
     )
