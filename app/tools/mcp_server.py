@@ -12,6 +12,7 @@ ALLOWED_TOOLS = {
     "get_customer_by_phone_number_api_v1_customers_phone",
     "get_customer_by_id_api_v1_customers",
     "update_customer_details_api_v1_customers",
+    "update_call_purpose_api_v1_calls",
 }
 
 async def register_crm_tools(app):

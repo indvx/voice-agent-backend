@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 
 set -e
-# run migration before fastapi
-alembic upgrade head &
+PORT=${PORT:-8000}
 
-# run fastapi
+# Run pending migrations before starting the API server
+alembic upgrade head
+
+# Start FastAPI
 uvicorn main:app --host 0.0.0.0 --port "$PORT"

@@ -39,6 +39,7 @@ class Calls(Base):
         nullable=False,
         default=CallStatus.INITIATED,
     )
+    purpose = Column(String, nullable=True)
     start_time = Column(
         DateTime(timezone=True),
         nullable=False,

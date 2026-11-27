@@ -1,6 +1,5 @@
 from typing import Literal, Optional
 
-from pydantic import ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 STTProviderName = Literal["deepgram_flux", "deepgram", "groq"]

@@ -16,10 +16,11 @@ logger = logging.getLogger(__name__)
 
 def build_initial_greeting(customer=None, call=None, call_purpose: Optional[str] = None) -> str:
     name = f" {customer.name}" if customer and customer.name else ""
+    purpose = call_purpose if call_purpose is not None else (call.purpose if call else None)
 
     if call and call.call_direction == CallDirection.OUTBOUND:
-        if call_purpose:
-            return f"Hello{name}! I am calling regarding {call_purpose}. Is now a good time to talk?"
+        if purpose:
+            return f"Hello{name}! I am calling regarding {purpose}. Is now a good time to talk?"
         return f"Hello{name}! I am calling to follow up regarding our services. Is now a good time to talk?"
 
     if name:
@@ -33,7 +34,7 @@ class VoiceBot:
         self.call_data = call_data
         self.customer = customer
         self.call = call
-        self.call_purpose = call_purpose
+        self.call_purpose = call_purpose if call_purpose is not None else (call.purpose if call else None)
         self.transport_service = VoiceTransport(websocket=self.websocket, call_data=self.call_data)
         self.pipeline_builder = VoicePipeline(
             customer=self.customer,
@@ -59,9 +60,14 @@ class VoiceBot:
         runner = WorkerRunner()
         await runner.add_workers(worker)
 
+        call_sid = (
+            self.call_data.get("call_id")
+            or self.call_data.get("call_sid")
+            or (self.call.call_sid if self.call else "unknown")
+        )
         logger.info(
             "Starting voice pipeline for call: %s",
-            self.call_data["call_id"],
+            call_sid,
         )
 
         greeting = build_initial_greeting(self.customer, self.call, self.call_purpose)

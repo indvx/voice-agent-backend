@@ -22,18 +22,23 @@ logger = logging.getLogger(__name__)
 def build_system_prompt(customer=None, call=None, call_purpose: Optional[str] = None) -> str:
     customer_id = customer.id if customer else None
     customer_phone = customer.phone_number if customer else None
+    call_id = call.id if call else None
+    purpose = call_purpose if call_purpose is not None else (call.purpose if call else None)
 
     if call and call.call_direction == CallDirection.OUTBOUND:
         return OUTBOUND_SYSTEM_PROMPT.format(
             customer_id=customer_id,
             customer_name=customer.name if customer and customer.name else "Unknown",
             customer_phone_number=customer_phone,
-            call_purpose=call_purpose or "Follow up regarding our services.",
+            call_id=call_id,
+            call_purpose=purpose or "Follow up regarding our services.",
         )
 
     return SYSTEM_PROMPT.format(
         customer_phone_number=customer_phone,
         customer_id=customer_id,
+        call_id=call_id,
+        call_purpose=purpose or "Not recorded yet",
     )
 
 

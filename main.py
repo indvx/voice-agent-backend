@@ -1,9 +1,6 @@
-import typing as t
 import logging
-import os
-
 from contextlib import asynccontextmanager
-from dotenv import load_dotenv
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request, status
 from fastapi.responses import JSONResponse
 from fastmcp.utilities.lifespan import combine_lifespans
@@ -12,7 +9,7 @@ from pipecat.runner.utils import parse_telephony_websocket
 
 from app.core.database import get_db_session
 from app.enumeration.calls import CallStatus, TelephonyProvider
-from app.services.call_service import CallService, pop_outbound_purpose
+from app.services.call_service import CallService
 from app.core.exceptions import (
     ExternalTelephonyError,
     ResourceConflictError,
@@ -133,8 +130,7 @@ async def websocket_endpoint(websocket: WebSocket):
     try:
         transport_type, call_data = await parse_telephony_websocket(websocket)
 
-        # Close connection if the transport is not recognized (1003: unsupported data)
-        if transport_type not in ("exotel", "telnyx"):
+        if transport_type != "exotel":
             logger.warning("Unsupported transport: %s", transport_type)
             await websocket.close(code=1003)
             return
@@ -155,7 +151,6 @@ async def websocket_endpoint(websocket: WebSocket):
             call_data=call_data,
             customer=customer,
             call=call,
-            call_purpose=pop_outbound_purpose(call_sid),
         )
 
         logger.info("Starting voice bot for call: %s", call_sid)
