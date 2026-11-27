@@ -109,13 +109,11 @@ async def data_error_handler(request: Request, exc: DataError):
         content={"detail": "Invalid parameter format or database value out of range"},
     )
 
-BASE_DIR = Path(__file__).resolve().parent
-FAVICON_PATH = BASE_DIR / "assets" / "brand" / "favicon.ico"
 @app.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
 async def favicon():
-    return FileResponse(
-        FAVICON_PATH
-    )
+    base_dir = Path(__file__).resolve().parent
+    favicon_path = base_dir / "assets" / "brand" / "favicon.ico"
+    return FileResponse(favicon_path)
 
 @app.get("/docs", include_in_schema=False)
 async def custom_swagger_docs(request: Request):
