@@ -13,23 +13,15 @@ from app.database.models.customers import Customer
 from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 from app.integrations.telephony.exotel import clean_phone_number, initiate_exotel_call
 from app.services.customer_service import CustomerService
-
+from app.services.utility_service import UtilityService
 logger = logging.getLogger(__name__)
-
-
-def clean_call_purpose(purpose: Optional[str], required: bool = False) -> Optional[str]:
-    cleaned = purpose.strip() if purpose else ""
-    if not cleaned:
-        if required:
-            raise ValueError("Call purpose cannot be empty")
-        return None
-    return cleaned[:255]
 
 
 class CallService:
     def __init__(self, db: Session):
         self.db = db
         self.customer_service = CustomerService(db)
+        self.utility_service = UtilityService()
 
     def create_call(
         self,
@@ -68,7 +60,7 @@ class CallService:
             call_direction=call_direction,
             call_status=call_status,
             telephony=telephony,
-            purpose=clean_call_purpose(purpose),
+            purpose=self.utility_service.clean_call_purpose(purpose),
             recording_url=recording_url,
         )
 
@@ -81,7 +73,7 @@ class CallService:
         if not customer:
             raise ResourceNotFoundError(f"Customer with id {customer_id} not found")
 
-        cleaned_purpose = clean_call_purpose(purpose)
+        cleaned_purpose = self.utility_service.clean_call_purpose(purpose)
 
         # Dial Exotel before creating DB records so a failed provider call leaves no orphan rows
         call_sid = await initiate_exotel_call(
@@ -108,7 +100,7 @@ class CallService:
         call = self.get_by_id(call_id)
         if not call:
             raise ResourceNotFoundError(f"Call with id {call_id} not found")
-        call.purpose = clean_call_purpose(purpose, required=True)
+        call.purpose = self.utility_service.clean_call_purpose(purpose, required=True)
         return self.update(call)
 
     def get_by_id(self, call_id: uuid.UUID) -> Optional[Calls]:
@@ -138,7 +130,30 @@ class CallService:
             telephony=telephony,
         )
 
-    def update(self, call: Calls) -> Calls:
+    def update(self, call: Calls, call_in=None) -> Calls:
+        if call_in is None:
+            return call_crud.update_call(self.db, call)
+        
+        if hasattr(call_in, "call_status") and call_in.call_status is not None:
+            call.call_status = call_in.call_status
+        
+        if hasattr(call_in, "end_time") and call_in.end_time is not None:
+            call.end_time = call_in.end_time
+        
+        if hasattr(call_in, "duration") and call_in.duration is not None:
+            if call_in.duration < 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Call duration cannot be negative",
+                )
+            call.duration = call_in.duration
+        
+        if hasattr(call_in, "purpose") and call_in.purpose is not None:
+            call.purpose = self.utility_service.clean_call_purpose(call_in.purpose, required=True)
+        
+        if hasattr(call_in, "recording_url") and call_in.recording_url is not None:
+            call.recording_url = call_in.recording_url
+
         return call_crud.update_call(self.db, call)
 
     def delete(self, call: Calls) -> Calls:

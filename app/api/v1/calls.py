@@ -14,7 +14,7 @@ from app.schemas.calls import (
     UpdateCall,
     UpdateCallPurpose,
 )
-from app.services.call_service import CallService, clean_call_purpose
+from app.services.call_service import CallService
 
 logger = logging.getLogger(__name__)
 
@@ -166,23 +166,7 @@ def update_call(
             detail=f"Call with id {call_id} not found",
         )
 
-    if call_in.call_status is not None:
-        call.call_status = call_in.call_status
-    if call_in.end_time is not None:
-        call.end_time = call_in.end_time
-    if call_in.duration is not None:
-        if call_in.duration < 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Call duration cannot be negative",
-            )
-        call.duration = call_in.duration
-    if call_in.purpose is not None:
-        call.purpose = clean_call_purpose(call_in.purpose, required=True)
-    if call_in.recording_url is not None:
-        call.recording_url = call_in.recording_url
-
-    updated = call_service.update(call)
+    updated = call_service.update(call, call_in)
     logger.info("Updated call record %s", call_id)
     return updated
 
