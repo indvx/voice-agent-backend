@@ -1,11 +1,13 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request, status
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, status
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import FileResponse, JSONResponse
 from fastmcp.utilities.lifespan import combine_lifespans
-from sqlalchemy.exc import DataError, IntegrityError
 from pipecat.runner.utils import parse_telephony_websocket
+from sqlalchemy.exc import DataError, IntegrityError
 
 from app.core.database import get_db_session
 from app.enumeration.calls import CallStatus, TelephonyProvider
@@ -41,6 +43,11 @@ async def register_tools_lifespan(app: FastAPI):
 
 
 app = FastAPI(
+    docs_url=None,
+    openapi_url="/openapi.json",
+    title="VoxFlow - AI Voice Agent",
+    description="VoxFlow is a modular FastAPI backend for real-time AI-powered phone conversations. It supports inbound and outbound Exotel calls, configurable speech-to-text (STT), large language model (LLM), and text-to-speech (TTS) providers, and MCP-powered CRM operations for retrieving and updating customer and call data. Pipecat orchestrates the streaming voice pipeline, while PostgreSQL stores customer and call records.",
+    version="1.0",
     lifespan=combine_lifespans(
         register_tools_lifespan,
         mcp_app.lifespan,
@@ -102,6 +109,22 @@ async def data_error_handler(request: Request, exc: DataError):
         content={"detail": "Invalid parameter format or database value out of range"},
     )
 
+BASE_DIR = Path(__file__).resolve().parent
+FAVICON_PATH = BASE_DIR / "assets" / "brand" / "favicon.ico"
+@app.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
+async def favicon():
+    return FileResponse(
+        FAVICON_PATH
+    )
+
+@app.get("/docs", include_in_schema=False)
+async def custom_swagger_docs(request: Request):
+    root_path = request.scope.get("root_path", "").rstrip("/")
+    return get_swagger_ui_html(
+        openapi_url=f"{root_path}{app.openapi_url}",
+        title="VoxFlow API Documentation",
+        swagger_favicon_url=f"{root_path}/favicon.ico",
+    )
 
 app.include_router(customers_router, prefix="/api/v1")
 app.include_router(calls_router, prefix="/api/v1")
