@@ -72,7 +72,7 @@ def get_all_customers(
     if customer_id:
         query = query.filter(Customer.id == customer_id)
 
-    # Validate sort column against model table to prevent errors and injection
+    # Allow sorting only on valid Customer table columns
     if sort_by:
         sort_by = sort_by.strip()
         if sort_by not in Customer.__table__.c.keys():
@@ -84,7 +84,7 @@ def get_all_customers(
         else:
             query = query.order_by(getattr(Customer, sort_by))
     
-    # Enforce safe pagination boundaries
+    # Clamp page and limit so invalid values can't pull unbounded rows
     if page:
         if page <= 0:
             page = 1

@@ -9,12 +9,16 @@ PROVIDER_STATUS_MAP: dict[TelephonyProvider, dict[str, CallStatus]] = {
     TelephonyProvider.EXOTEL: {
         "completed": CallStatus.COMPLETED,
         "failed": CallStatus.FAILED,
+        "canceled": CallStatus.FAILED,
+        "cancelled": CallStatus.FAILED,
         "busy": CallStatus.BUSY,
         "no-answer": CallStatus.NOT_ANSWERED,
         "not-answered": CallStatus.NOT_ANSWERED,
         "connected": CallStatus.CONNECTED,
+        "in-progress": CallStatus.CONNECTED,
         "ringing": CallStatus.RINGING,
         "initiated": CallStatus.INITIATED,
+        "queued": CallStatus.INITIATED,
         "stream_stopped": CallStatus.COMPLETED,
     },
     TelephonyProvider.TELNYX: {
@@ -69,6 +73,7 @@ def normalize_call_status(
     try:
         return CallStatus(cleaned)
     except ValueError:
+        # Fall back to completed so unexpected provider states don't block call cleanup
         logger.warning(
             "Unknown status '%s' from provider '%s'; defaulting to COMPLETED",
             raw_status,
@@ -81,6 +86,7 @@ def parse_call_duration(raw_duration: Optional[int | str]) -> Optional[int]:
     if raw_duration is None:
         return None
     try:
+        # Parse through float first since some providers send decimals like "12.0"
         return max(0, int(float(str(raw_duration))))
     except (ValueError, TypeError):
         logger.warning("Could not parse call duration value: %r", raw_duration)

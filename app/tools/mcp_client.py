@@ -8,7 +8,7 @@ logger = logging.getLogger(__name__)
 
 
 def create_mcp_client() -> MCPClient:
-    """Create a configured MCP client pointing to the local MCP endpoint."""
+    # FastMCP server is mounted under /mcp/ in main.py
     mcp_url = settings.base_url.rstrip("/") + "/mcp/"
     return MCPClient(server_params=StreamableHttpParameters(url=mcp_url))
 

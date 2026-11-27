@@ -26,6 +26,15 @@ class CreateCall(BaseModel):
     call_status: Optional[CallStatus] = CallStatus.INITIATED
     recording_url: Optional[str] = None
 
+
+class OutboundCallRequest(BaseModel):
+    customer_id: Optional[UUID] = Field(..., description="Customer id")
+    purpose: Optional[str] = Field(
+        None,
+        max_length=255,
+        description="Optional reason for the outbound call",
+    )
+
 class UpdateCall(BaseModel):
     call_status: Optional[CallStatus] = None
     end_time: Optional[datetime] = None

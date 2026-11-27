@@ -1,7 +1,11 @@
-# Domain exceptions handled by FastAPI middleware for 409 and 404 responses
+# Domain exceptions handled by FastAPI middleware for HTTP responses
 class ResourceConflictError(Exception):
     pass
 
 
 class ResourceNotFoundError(Exception):
+    pass
+
+
+class ExternalTelephonyError(Exception):
     pass

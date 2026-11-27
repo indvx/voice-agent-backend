@@ -5,14 +5,23 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.exceptions import ResourceConflictError, ResourceNotFoundError
 from app.database.cruds import calls as call_crud
 from app.database.models.calls import Calls
 from app.database.models.customers import Customer
 from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
+from app.integrations.telephony.exotel import clean_phone_number, initiate_exotel_call
 from app.services.customer_service import CustomerService
 
 logger = logging.getLogger(__name__)
+
+# Short-lived in-memory lookup so an outbound call's optional purpose reaches /ws without a DB column
+_OUTBOUND_PURPOSES: dict[str, str] = {}
+def pop_outbound_purpose(call_sid: Optional[str]) -> Optional[str]:
+    if not call_sid:
+        return None
+    return _OUTBOUND_PURPOSES.pop(call_sid, None)
 
 
 class CallService:
@@ -59,6 +68,40 @@ class CallService:
             recording_url=recording_url,
         )
 
+    async def initiate_outbound_call(
+        self,
+        customer_id: uuid.UUID,
+        purpose: Optional[str] = None,
+    ) -> Calls:
+        customer = self.customer_service.get_by_id(customer_id)
+        if not customer:
+            raise ResourceNotFoundError(f"Customer with id {customer_id} not found")
+
+        cleaned_purpose = purpose.strip() if purpose else None
+
+        # Dial Exotel before creating DB records so a failed provider call leaves no orphan rows
+        call_sid = await initiate_exotel_call(
+            to_number=customer.phone_number,
+            custom_field=cleaned_purpose,
+        )
+
+
+        from_number = clean_phone_number(settings.exotel_caller_id or "")
+        call = self.create_call(
+            customer_id=customer.id,
+            call_sid=call_sid,
+            from_number=from_number,
+            to_number=customer.phone_number,
+            call_direction=CallDirection.OUTBOUND,
+            call_status=CallStatus.INITIATED,
+            telephony=TelephonyProvider.EXOTEL,
+        )
+        if cleaned_purpose:
+            _OUTBOUND_PURPOSES[call_sid] = cleaned_purpose
+
+        logger.info("Initiated outbound call id=%s call_sid=%s to=%s", call.id, call_sid, customer.phone_number)
+        return call
+
     def get_by_id(self, call_id: uuid.UUID) -> Optional[Calls]:
         return call_crud.get_call_by_id(self.db, call_id)
 
@@ -97,19 +140,41 @@ class CallService:
             raise ResourceNotFoundError(f"Customer with id {customer_id} not found")
         return call_crud.get_calls_by_customer_id(self.db, customer_id)
 
-    # Link caller to a customer record and initialize call tracking
-    def handle_call_start(self, call_data: dict, telephony: TelephonyProvider = TelephonyProvider.EXOTEL) -> tuple[Customer, Calls]:
+    # Link caller to a customer record and initialize or resume call tracking
+    def handle_call_start(
+        self,
+        call_data: dict,
+        telephony: TelephonyProvider = TelephonyProvider.EXOTEL,
+    ) -> tuple[Customer, Calls]:
         from_number = (call_data.get("from") or call_data.get("from_number") or "").strip()
         to_number = (call_data.get("to") or call_data.get("to_number") or "").strip()
         call_sid = (call_data.get("call_id") or call_data.get("call_sid") or "").strip()
-        # Fall back to placeholder values if webhook data is missing
+
+        if not call_sid:
+            call_sid = f"call_{uuid.uuid4().hex[:16]}"
+
+        # Outbound calls are saved when dialed, so look up call_sid first to keep direction and customer
+        existing_call = self.get_by_sid(call_sid)
+        if existing_call:
+            customer = self.customer_service.get_by_id(existing_call.customer_id)
+            if not customer:
+                raise ResourceNotFoundError(f"Customer with id {existing_call.customer_id} not found")
+            existing_call.call_status = CallStatus.CONNECTED
+            existing_call = self.update(existing_call)
+            logger.info(
+                "Resumed %s call id=%s for call_sid=%s",
+                existing_call.call_direction.value,
+                existing_call.id,
+                call_sid,
+            )
+            return customer, existing_call
+
+        # Fall back to placeholder values if WebSocket metadata omits caller/callee numbers
         if not from_number:
             from_number = "anonymous"
         if not to_number:
             to_number = "unknown"
-        if not call_sid:
-            call_sid = f"call_{uuid.uuid4().hex[:16]}"
-        # Parse telephony provider string into enum, defaulting to Exotel
+
         raw_provider = call_data.get("telephony")
         if raw_provider and isinstance(raw_provider, str):
             try:
@@ -123,18 +188,16 @@ class CallService:
 
         customer, _ = self.customer_service.get_or_create_by_phone(phone_number=from_number)
 
-        call = self.get_by_sid(call_sid)
-        if not call:
-            call = self.create_call(
-                customer_id=customer.id,
-                call_sid=call_sid,
-                from_number=from_number,
-                to_number=to_number,
-                call_direction=CallDirection.INBOUND,
-                call_status=CallStatus.CONNECTED,
-                telephony=provider,
-            )
-            logger.info("Created call record id=%s for call_sid=%s (telephony=%s)", call.id, call_sid, provider)
+        call = self.create_call(
+            customer_id=customer.id,
+            call_sid=call_sid,
+            from_number=from_number,
+            to_number=to_number,
+            call_direction=CallDirection.INBOUND,
+            call_status=CallStatus.CONNECTED,
+            telephony=provider,
+        )
+        logger.info("Created call record id=%s for call_sid=%s (telephony=%s)", call.id, call_sid, provider)
 
         return customer, call
 
@@ -149,6 +212,7 @@ class CallService:
         if not call:
             raise ResourceNotFoundError(f"Call with SID {call_sid} not found")
 
+        _OUTBOUND_PURPOSES.pop(call_sid, None)
         if status is not None:
             call.call_status = status
 

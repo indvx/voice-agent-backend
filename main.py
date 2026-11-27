@@ -11,9 +11,13 @@ from sqlalchemy.exc import DataError, IntegrityError
 from pipecat.runner.utils import parse_telephony_websocket
 
 from app.core.database import get_db_session
-from app.enumeration.calls import CallStatus
-from app.services.call_service import CallService
-from app.core.exceptions import ResourceConflictError, ResourceNotFoundError
+from app.enumeration.calls import CallStatus, TelephonyProvider
+from app.services.call_service import CallService, pop_outbound_purpose
+from app.core.exceptions import (
+    ExternalTelephonyError,
+    ResourceConflictError,
+    ResourceNotFoundError,
+)
 from app.api.v1.customers import router as customers_router
 from app.api.v1.calls import router as calls_router
 from app.api.v1.webhook_routes import router as webhook_router
@@ -27,8 +31,9 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
-# Create the MCP ASGI application
+# Expose CRM tools over HTTP at /mcp for the voice pipeline
 mcp_app = mcp.http_app(path="/")
+
 
 @asynccontextmanager
 async def register_tools_lifespan(app: FastAPI):
@@ -37,12 +42,14 @@ async def register_tools_lifespan(app: FastAPI):
     yield
     logger.info("Shutting down voice agent API...")
 
+
 app = FastAPI(
     lifespan=combine_lifespans(
         register_tools_lifespan,
         mcp_app.lifespan,
     )
 )
+
 
 # Map domain and database exceptions to clean HTTP responses
 @app.exception_handler(ValueError)
@@ -53,6 +60,7 @@ async def value_error_handler(request: Request, exc: ValueError):
         content={"detail": str(exc)},
     )
 
+
 @app.exception_handler(ResourceConflictError)
 async def resource_conflict_error_handler(request: Request, exc: ResourceConflictError):
     logger.warning("Resource conflict: %s", str(exc))
@@ -60,6 +68,7 @@ async def resource_conflict_error_handler(request: Request, exc: ResourceConflic
         status_code=status.HTTP_409_CONFLICT,
         content={"detail": str(exc)},
     )
+
 
 @app.exception_handler(ResourceNotFoundError)
 async def resource_not_found_error_handler(request: Request, exc: ResourceNotFoundError):
@@ -69,6 +78,16 @@ async def resource_not_found_error_handler(request: Request, exc: ResourceNotFou
         content={"detail": str(exc)},
     )
 
+
+@app.exception_handler(ExternalTelephonyError)
+async def external_telephony_error_handler(request: Request, exc: ExternalTelephonyError):
+    logger.error("Telephony provider error: %s", str(exc))
+    return JSONResponse(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        content={"detail": str(exc)},
+    )
+
+
 @app.exception_handler(IntegrityError)
 async def integrity_error_handler(request: Request, exc: IntegrityError):
     logger.warning("Database integrity violation: %s", getattr(exc, "orig", str(exc)))
@@ -76,6 +95,7 @@ async def integrity_error_handler(request: Request, exc: IntegrityError):
         status_code=status.HTTP_409_CONFLICT,
         content={"detail": "Database integrity constraint violation (e.g. duplicate key or invalid foreign key)"},
     )
+
 
 @app.exception_handler(DataError)
 async def data_error_handler(request: Request, exc: DataError):
@@ -85,21 +105,24 @@ async def data_error_handler(request: Request, exc: DataError):
         content={"detail": "Invalid parameter format or database value out of range"},
     )
 
+
 app.include_router(customers_router, prefix="/api/v1")
 app.include_router(calls_router, prefix="/api/v1")
 app.include_router(webhook_router, prefix="/api/v1")
 
+
 @app.get("/")
 async def home():
     return {"message": "AI Voice Agent API is running"}
+
 
 @app.get("/health")
 async def health():
     return {"status": "ok"}
 
 
-# Mount MCP
 app.mount("/mcp", mcp_app)
+
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
@@ -117,13 +140,23 @@ async def websocket_endpoint(websocket: WebSocket):
             return
 
         call_sid = call_data.get("call_id") or call_data.get("call_sid")
-        logger.info("Incoming call: %s (transport: %s)", call_sid, transport_type)
+        logger.info("Connected call: %s (transport: %s)", call_sid, transport_type)
 
+        # Release the DB session before streaming audio so we don't hold a connection for the whole call
         with get_db_session() as db:
             call_service = CallService(db)
-            customer, call = call_service.handle_call_start(call_data)
+            customer, call = call_service.handle_call_start(
+                call_data,
+                telephony=TelephonyProvider(transport_type),
+            )
 
-        bot = VoiceBot(websocket=websocket, call_data=call_data, customer=customer)
+        bot = VoiceBot(
+            websocket=websocket,
+            call_data=call_data,
+            customer=customer,
+            call=call,
+            call_purpose=pop_outbound_purpose(call_sid),
+        )
 
         logger.info("Starting voice bot for call: %s", call_sid)
         await bot.run()
@@ -144,9 +177,11 @@ async def websocket_endpoint(websocket: WebSocket):
                 with get_db_session() as db:
                     call_service = CallService(db)
                     existing = call_service.get_by_sid(call_sid)
+                    # Only finalize here if the provider's status webhook hasn't already ended the call
                     if existing and existing.call_status not in (
                         CallStatus.COMPLETED,
                         CallStatus.FAILED,
+                        CallStatus.BUSY,
                         CallStatus.NOT_ANSWERED,
                     ):
                         call_service.handle_call_end(

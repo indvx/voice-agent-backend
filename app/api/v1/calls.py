@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
-from app.schemas.calls import CallResponse, CreateCall, UpdateCall
+from app.schemas.calls import CallResponse, CreateCall, OutboundCallRequest, UpdateCall
 from app.services.call_service import CallService
 
 logger = logging.getLogger(__name__)
@@ -40,6 +40,25 @@ def create_call(
         recording_url=call_in.recording_url,
     )
     logger.info("Created call record %s via API", call.id)
+    return call
+
+
+@router.post(
+    "/outbound",
+    response_model=CallResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Initiate outbound call",
+)
+async def initiate_outbound_call(
+    call_in: OutboundCallRequest,
+    db: Session = Depends(get_db),
+):
+    call_service = CallService(db)
+    call = await call_service.initiate_outbound_call(
+        customer_id=call_in.customer_id,
+        purpose=call_in.purpose,
+    )
+    logger.info("Initiated outbound call %s via API", call.id)
     return call
 
 
