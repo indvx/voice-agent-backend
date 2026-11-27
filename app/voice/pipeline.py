@@ -8,14 +8,11 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMContextAggregatorPair,
 )
 from pipecat.processors.audio.vad_processor import VADProcessor
-from pipecat.services.groq.llm import GroqLLMService
-# from pipecat.services.groq.stt import GroqSTTService
-from pipecat.services.groq.tts import GroqTTSService
-from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
-from pipecat.services.deepgram.flux.tts import DeepgramFluxTTSService
 
-from app.core.config import settings
 from app.enumeration.calls import CallDirection
+from app.integrations.llm.base import BaseLLM
+from app.integrations.stt.base import BaseSTT
+from app.integrations.tts.base import BaseTTS
 from app.tools.mcp_client import create_mcp_client
 from app.voice.prompts import OUTBOUND_SYSTEM_PROMPT, SYSTEM_PROMPT
 
@@ -44,9 +41,9 @@ class VoicePipeline:
 
     def __init__(self, customer=None, call=None, call_purpose: Optional[str] = None):
         self.vad = None
-        self.stt = None
-        self.llm = None
-        self.tts = None
+        self.stt: BaseSTT = None
+        self.llm: BaseLLM = None
+        self.tts: BaseTTS = None
         self.context = None
         self.mcp_client = None
         self.customer = customer
@@ -62,35 +59,9 @@ class VoicePipeline:
             vad_analyzer=SileroVADAnalyzer()
         )
 
-        # self.stt = GroqSTTService(api_key=settings.llm_api_key)
-        # Eager end-of-turn lowers conversational latency
-        self.stt = DeepgramFluxSTTService(
-            api_key=settings.deepgram_api_key,
-            enable_eager_end_of_turn=True,
-            settings=DeepgramFluxSTTService.Settings(
-                min_confidence=0.3,
-            ),
-        )
-
-        # self.tts = GroqTTSService(
-        #     api_key=settings.llm_api_key,
-        #     settings=GroqTTSService.Settings(
-        #         voice=settings.voice
-        #     ),
-        # )
-        self.tts = DeepgramFluxTTSService(
-            api_key=settings.deepgram_api_key,
-            settings=DeepgramFluxTTSService.Settings(
-                voice=settings.voice,
-            ),
-        )
-
-        self.llm = GroqLLMService(
-            api_key=settings.llm_api_key,
-            settings=GroqLLMService.Settings(
-                model=settings.model_name
-            ),
-        )
+        self.stt = BaseSTT().create_service()
+        self.tts = BaseTTS().create_service()
+        self.llm = BaseLLM().create_service()
 
         self.context = LLMContext(
             [
