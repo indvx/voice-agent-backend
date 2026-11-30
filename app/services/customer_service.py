@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ResourceConflictError
 from app.database.cruds import customers as customer_crud
 from app.database.models.customers import Customer
+from app.enumeration.customers import ContactPreference
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,8 @@ class CustomerService:
         self, 
         search_query: str = None, 
         customer_id: uuid.UUID = None, 
+        preferred_language: Optional[str] = None,
+        contact_preference: Optional[ContactPreference] = None,
         sort_by: str = None, 
         sort_order: str = None, 
         page: int = 1, 
@@ -37,10 +40,18 @@ class CustomerService:
             sort_order = sort_order.strip().lower()
             if sort_order not in ("asc", "desc"):
                 raise ValueError(f"Invalid sort_order: '{sort_order}'. Must be 'asc' or 'desc'")
+        preferred_language = preferred_language.strip() or None if preferred_language else None
+        contact_pref_value = (
+            ContactPreference(contact_preference).value
+            if contact_preference is not None
+            else None
+        )
         return customer_crud.get_all_customers(
             self.db, 
             search_query=search_query, 
             customer_id=customer_id, 
+            preferred_language=preferred_language,
+            contact_preference=contact_pref_value,
             sort_by=sort_by, 
             sort_order=sort_order, 
             page=page, 
@@ -52,12 +63,20 @@ class CustomerService:
         phone_number: str,
         name: Optional[str] = None,
         email: Optional[str] = None,
+        preferred_language: Optional[str] = None,
+        contact_preference: Optional[ContactPreference] = None,
     ) -> Customer:
         if not phone_number or not phone_number.strip():
             raise ValueError("Customer phone number cannot be empty")
         phone_number = phone_number.strip()
         name = name.strip() if name else None
         email = email.strip().lower() if email else None
+        preferred_language = preferred_language.strip() or None if preferred_language else None
+        contact_pref_value = (
+            ContactPreference(contact_preference).value
+            if contact_preference is not None
+            else None
+        )
 
         existing = self.get_by_phone(phone_number)
         if existing:
@@ -69,6 +88,8 @@ class CustomerService:
             phone_number=phone_number,
             name=name,
             email=email,
+            preferred_language=preferred_language,
+            contact_preference=contact_pref_value,
         )
 
     # Look up caller by phone number or register them on their first call
@@ -77,6 +98,8 @@ class CustomerService:
         phone_number: str,
         name: Optional[str] = None,
         email: Optional[str] = None,
+        preferred_language: Optional[str] = None,
+        contact_preference: Optional[ContactPreference] = None,
     ) -> tuple[Customer, bool]:
         if not phone_number or not phone_number.strip():
             raise ValueError("Customer phone number cannot be empty")
@@ -90,11 +113,19 @@ class CustomerService:
         logger.info("New caller (%s), creating customer record", phone_number)
         name = name.strip() if name else None
         email = email.strip().lower() if email else None
+        preferred_language = preferred_language.strip() or None if preferred_language else None
+        contact_pref_value = (
+            ContactPreference(contact_preference).value
+            if contact_preference is not None
+            else None
+        )
         customer = customer_crud.create_customer(
             db=self.db,
             phone_number=phone_number,
             name=name,
             email=email,
+            preferred_language=preferred_language,
+            contact_preference=contact_pref_value,
         )
         return customer, True
 
@@ -110,6 +141,8 @@ class CustomerService:
         phone_number: Optional[str] = None,
         name: Optional[str] = None,
         email: Optional[str] = None,
+        preferred_language: Optional[str] = None,
+        contact_preference: Optional[ContactPreference] = None,
     ) -> Optional[Customer]:
         customer = self.get_by_id(customer_id)
 
@@ -139,5 +172,11 @@ class CustomerService:
             if not email:
                 raise ValueError("Customer email cannot be empty")
             customer.email = email
+
+        if preferred_language is not None and preferred_language.strip():
+            customer.preferred_language = preferred_language.strip()
+
+        if contact_preference is not None and contact_preference.strip():
+            customer.contact_preference = ContactPreference(contact_preference).value
 
         return self.update(customer)

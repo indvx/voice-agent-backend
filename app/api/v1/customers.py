@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.enumeration.customers import ContactPreference
 from app.schemas.customers import CreateCustomer, CustomerResponse, UpdateCustomer
 from app.services.customer_service import CustomerService
 
@@ -32,6 +33,8 @@ def create_customer(
         phone_number=customer_in.phone_number,
         name=customer_in.name,
         email=customer_in.email,
+        preferred_language=customer_in.preferred_language,
+        contact_preference=customer_in.contact_preference,
     )
 
 
@@ -43,6 +46,11 @@ def create_customer(
 def get_all_customers(
     search_query: Optional[str] = Query(None, description="Search query for customer name or phone number"),
     customer_id: Optional[UUID] = Query(None, description="Customer ID"),
+    preferred_language: Optional[str] = Query(None, description="Filter by preferred language"),
+    contact_preference: Optional[ContactPreference] = Query(
+        None,
+        description="Filter by post-call contact preference (call, email, sms)",
+    ),
     sort_by: str = Query("created_at", description="Field to sort by"),
     sort_order: Literal["asc", "desc"] = Query("desc", description="Sort order (asc or desc)"),
     page: int = Query(1, ge=1),
@@ -53,6 +61,8 @@ def get_all_customers(
     return customer_service.get_all(
         search_query=search_query,
         customer_id=customer_id,
+        preferred_language=preferred_language,
+        contact_preference=contact_preference,
         sort_by=sort_by,
         sort_order=sort_order,
         page=page,
@@ -114,6 +124,8 @@ def update_customer_details(
         phone_number=customer_in.phone_number,
         name=customer_in.name,
         email=customer_in.email,
+        preferred_language=customer_in.preferred_language,
+        contact_preference=customer_in.contact_preference,
     )
     if not customer:
         raise HTTPException(

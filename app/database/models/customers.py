@@ -15,6 +15,8 @@ class Customer(Base):
     name = Column(String, nullable=True)
     phone_number = Column(String, nullable=False, unique=True, index=True)
     email = Column(String, nullable=True)
+    preferred_language = Column(String, nullable=True)
+    contact_preference = Column(String, nullable=True)
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,

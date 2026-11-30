@@ -2,6 +2,7 @@ import logging
 from typing import Optional
 import uuid
 
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -12,11 +13,15 @@ def create_customer(
     phone_number: str,
     name: Optional[str] = None,
     email: Optional[str] = None,
+    preferred_language: Optional[str] = None,
+    contact_preference: Optional[str] = None,
 ) -> Customer:
     customer = Customer(
         phone_number=phone_number,
         name=name,
         email=email,
+        preferred_language=preferred_language,
+        contact_preference=contact_preference,
     )
     db.add(customer)
     try:
@@ -53,6 +58,8 @@ def get_all_customers(
     db: Session,
     search_query: str | None = None,
     customer_id: uuid.UUID | None = None,
+    preferred_language: str | None = None,
+    contact_preference: str | None = None,
     sort_by: str = "created_at",
     sort_order: str = "desc",
     page: int = 1,
@@ -71,6 +78,14 @@ def get_all_customers(
     
     if customer_id:
         query = query.filter(Customer.id == customer_id)
+
+    if preferred_language and preferred_language.strip():
+        query = query.filter(
+            func.lower(Customer.preferred_language) == preferred_language.strip().lower()
+        )
+
+    if contact_preference and contact_preference.strip():
+        query = query.filter(Customer.contact_preference == contact_preference.strip().lower())
 
     # Allow sorting only on valid Customer table columns
     if sort_by:

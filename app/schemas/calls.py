@@ -12,6 +12,8 @@ class Customer(BaseModel):
     name: Optional[str] = None
     email: Optional[str] = None
     phone_number: str
+    preferred_language: Optional[str] = None
+    contact_preference: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
