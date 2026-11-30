@@ -60,7 +60,11 @@ backend/
 │   ├── services/
 │   │   ├── appointment_service.py # Placeholder (not yet implemented)
 │   │   ├── call_service.py        # Inbound/outbound call lifecycle & persistence logic
-│   │   └── customer_service.py    # Customer lookup, creation & update logic
+│   │   ├── customer_service.py    # Customer lookup, creation & update logic
+│   │   └── utility_service.py     # Shared service helper utilities
+│   ├── static/
+│   │   └── brand/
+│   │       └── favicon.ico        # Custom Swagger UI & browser favicon
 │   ├── tools/
 │   │   ├── mcp_client.py          # Pipecat MCPClient factory & connectivity test
 │   │   └── mcp_server.py          # FastMCP OpenAPI tool setup & allowlist
@@ -71,13 +75,12 @@ backend/
 │       ├── prompts.py             # Inbound & outbound CRM assistant system prompts
 │       └── transport.py           # FastAPIWebsocketTransport + ExotelFrameSerializer
 ├── .env-copy                      # Environment variable template
-├── .gitignore                     # Ignores .venv, .env, __pycache__, start-local.sh
+├── .gitignore                     # Ignores .venv, .env, __pycache__
 ├── alembic.ini                    # Alembic configuration
 ├── main.py                        # FastAPI app, lifespan, exception handlers, /ws, /mcp
 ├── README.md
 ├── requirements.txt
-├── start.sh                       # Production startup script (migrations + uvicorn)
-└── start-local.sh                 # Local dev startup script (gitignored; see setup below)
+└── start.sh                       # Production startup script (migrations + uvicorn)
 ```
 
 ## Prerequisites
@@ -133,7 +136,7 @@ cp .env-copy .env
 | `EXOTEL_SUBDOMAIN` | No | `api.in.exotel.com` | Exotel API cluster subdomain |
 | `EXOTEL_CALLER_ID` | Outbound | - | Exotel ExoPhone / caller ID |
 | `EXOTEL_APP_ID` | Outbound | - | Exotel voice flow / applet ID |
-| `PORT` | No | `8000` | Port used by `start-local.sh` and `start.sh` |
+| `PORT` | No | `8000` | Port used by `start.sh` |
 
 > **Notes**:
 > - `*` `LLM_API_KEY`, `STT_API_KEY`, and `TTS_API_KEY` are optional in `app/core/config.py` so the REST API can boot without voice credentials, but they are required whenever a WebSocket voice session starts.
@@ -148,43 +151,9 @@ Run Alembic from the backend root (`main.py` directory) so `alembic/env.py` can 
 alembic upgrade head
 ```
 
-### 5. Create `start-local.sh` and run locally
+### 5. Run the application
 
-`start-local.sh` is intentionally listed in `.gitignore` so each developer can create and customize a local startup script without dirtying Git.
-
-Create `start-local.sh` in the backend root directory (`backend/start-local.sh`):
-
-```bash
-cat <<'EOF' > start-local.sh
-#!/usr/bin/env bash
-
-set -e
-PORT=${PORT:-8000}
-
-# Run pending migrations before starting the API server
-alembic upgrade head
-
-# Start FastAPI with reload enabled for local development
-uvicorn main:app --host 0.0.0.0 --port "$PORT" --reload
-EOF
-```
-
-Make it executable and start the server:
-
-```bash
-chmod +x start-local.sh
-./start-local.sh
-```
-
-To run on a custom port:
-
-```bash
-PORT=8080 ./start-local.sh
-```
-
-#### Alternative startup commands
-
-- **Direct Uvicorn command** (run from the backend root after `alembic upgrade head`):
+- **Local development** (run from the backend root after `alembic upgrade head`):
   ```bash
   uvicorn main:app --host 0.0.0.0 --port 8000 --reload
   ```

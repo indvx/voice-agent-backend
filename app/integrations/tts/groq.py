@@ -1,5 +1,3 @@
-from typing import Optional
-
 from pipecat.services.groq.tts import GroqTTSService
 from app.integrations.tts.base import BaseTTS
 

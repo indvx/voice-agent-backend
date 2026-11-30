@@ -12,9 +12,14 @@ class VoiceTransport:
         self.call_data = call_data
 
     def create(self):
+        stream_sid = self.call_data.get("stream_id") or self.call_data.get("stream_sid")
+        call_sid = self.call_data.get("call_id") or self.call_data.get("call_sid")
+        if not stream_sid or not call_sid:
+            raise ValueError("Missing stream_id or call_id in Exotel WebSocket handshake")
+
         serializer = ExotelFrameSerializer(
-            stream_sid=self.call_data["stream_id"],
-            call_sid=self.call_data["call_id"],
+            stream_sid=stream_sid,
+            call_sid=call_sid,
         )
 
         # Exotel streams expect raw PCM frames without WAV headers

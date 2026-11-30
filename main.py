@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 # Expose CRM tools over HTTP at /mcp for the voice pipeline
 mcp_app = mcp.http_app(path="/")
-
+FAVICON_PATH = Path(__file__).resolve().parent / "app" / "static" / "brand" / "favicon.ico"
 
 @asynccontextmanager
 async def register_tools_lifespan(app: FastAPI):
@@ -111,9 +111,9 @@ async def data_error_handler(request: Request, exc: DataError):
 
 @app.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
 async def favicon():
-    base_dir = Path(__file__).resolve().parent
-    favicon_path = base_dir / "assets" / "brand" / "favicon.ico"
-    return FileResponse(favicon_path)
+    if not FAVICON_PATH.is_file():
+        raise ResourceNotFoundError("Favicon asset not found")
+    return FileResponse(FAVICON_PATH)
 
 @app.get("/docs", include_in_schema=False)
 async def custom_swagger_docs(request: Request):

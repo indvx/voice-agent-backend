@@ -142,10 +142,7 @@ class CallService:
         
         if hasattr(call_in, "duration") and call_in.duration is not None:
             if call_in.duration < 0:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Call duration cannot be negative",
-                )
+                raise ValueError("Call duration cannot be negative")
             call.duration = call_in.duration
         
         if hasattr(call_in, "purpose") and call_in.purpose is not None:
