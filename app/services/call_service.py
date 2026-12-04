@@ -13,6 +13,7 @@ from app.database.models.customers import Customer
 from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 from app.integrations.telephony.exotel import clean_phone_number, initiate_exotel_call
 from app.services.customer_service import CustomerService
+from app.services.summary_service import CallSummaryService
 from app.services.utility_service import UtilityService
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ class CallService:
         self.db = db
         self.customer_service = CustomerService(db)
         self.utility_service = UtilityService()
+        self.summary_service = CallSummaryService()
 
     def create_call(
         self,
@@ -190,23 +192,6 @@ class CallService:
             )
             return customer, existing_call
 
-        # Fall back to placeholder values if WebSocket metadata omits caller/callee numbers
-        if not from_number:
-            from_number = "anonymous"
-        if not to_number:
-            to_number = "unknown"
-
-        raw_provider = call_data.get("telephony")
-        if raw_provider and isinstance(raw_provider, str):
-            try:
-                provider = TelephonyProvider(raw_provider.lower())
-            except ValueError:
-                provider = telephony
-        elif isinstance(raw_provider, TelephonyProvider):
-            provider = raw_provider
-        else:
-            provider = telephony
-
         customer, _ = self.customer_service.get_or_create_by_phone(phone_number=from_number)
 
         call = self.create_call(
@@ -214,9 +199,10 @@ class CallService:
             call_sid=call_sid,
             from_number=from_number,
             to_number=to_number,
-            call_direction=CallDirection.INBOUND,
+            call_direction=direction,
             call_status=CallStatus.CONNECTED,
             telephony=provider,
+            purpose=purpose,
         )
         logger.info("Created call record id=%s for call_sid=%s (telephony=%s)", call.id, call_sid, provider)
 
@@ -228,6 +214,7 @@ class CallService:
         status: Optional[CallStatus] = None,
         duration: Optional[int] = None,
         recording_url: Optional[str] = None,
+        transcript: Optional[list[dict]] = None,
     ) -> Optional[Calls]:
         call = self.get_by_sid(call_sid)
         if not call:
@@ -244,5 +231,23 @@ class CallService:
 
         if recording_url and recording_url.strip():
             call.recording_url = recording_url.strip()
+        
+        if transcript is not None:
+            call.transcript = transcript
 
+        return self.update(call)
+
+    async def generate_and_save_summary(self, call_id: uuid.UUID) -> Calls:
+        call = self.get_by_id(call_id)
+        if not call:
+            raise ResourceNotFoundError(f"Call with id {call_id} not found")
+
+        if not self.utility_service.has_user_turns(call.transcript):
+            raise ValueError("Call has no conversation transcript to summarize")
+
+        summary = await self.summary_service.generate_summary(call)
+        if not summary:
+            raise RuntimeError("Failed to generate call summary")
+
+        call.summary = summary
         return self.update(call)

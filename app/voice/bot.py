@@ -29,51 +29,66 @@ def build_initial_greeting(customer=None, call=None, call_purpose: Optional[str]
 
 
 class VoiceBot:
-    def __init__(self, websocket, call_data, customer=None, call=None, call_purpose: Optional[str] = None):
+    def __init__(
+        self,
+        websocket,
+        call_data,
+        customer=None,
+        call=None,
+        call_purpose: Optional[str] = None,
+        transport_type: str = "exotel",
+    ):
         self.websocket = websocket
         self.call_data = call_data
         self.customer = customer
         self.call = call
         self.call_purpose = call_purpose if call_purpose is not None else (call.purpose if call else None)
-        self.transport_service = VoiceTransport(websocket=self.websocket, call_data=self.call_data)
+        self.transport_type = transport_type
+        self.transport_service = VoiceTransport(
+            websocket=self.websocket,
+            call_data=self.call_data,
+            transport_type=self.transport_type,
+        )
         self.pipeline_builder = VoicePipeline(
             customer=self.customer,
             call=self.call,
             call_purpose=self.call_purpose,
         )
+        self.transcript_entries =  self.pipeline_builder.transcript_entries
 
     async def run(self):
         transport = self.transport_service.create()
-        pipeline = await self.pipeline_builder.build(transport)
-
-        # Telephony audio streams typically operate at 8kHz
-        worker = PipelineWorker(
-            pipeline,
-            params=PipelineParams(
-                audio_in_sample_rate=8000,
-                audio_out_sample_rate=8000,
-            ),
-        )
-
-        VoiceEventHandlers().register(transport, worker)
-
-        runner = WorkerRunner()
-        await runner.add_workers(worker)
-
-        call_sid = (
-            self.call_data.get("call_id")
-            or self.call_data.get("call_sid")
-            or (self.call.call_sid if self.call else "unknown")
-        )
-        logger.info(
-            "Starting voice pipeline for call: %s",
-            call_sid,
-        )
-
-        greeting = build_initial_greeting(self.customer, self.call, self.call_purpose)
-        await worker.queue_frame(TTSSpeakFrame(greeting))
-
+        sample_rate = 16000 if self.transport_type == "local" else 8000
         try:
+            pipeline = await self.pipeline_builder.build(transport)
+
+            # Telephony audio uses 8kHz; local browser WebAudio uses 16kHz
+            worker = PipelineWorker(
+                pipeline,
+                params=PipelineParams(
+                    audio_in_sample_rate=sample_rate,
+                    audio_out_sample_rate=sample_rate,
+                ),
+            )
+
+            VoiceEventHandlers().register(transport, worker)
+
+            runner = WorkerRunner()
+            await runner.add_workers(worker)
+
+            call_sid = (
+                self.call_data.get("call_id")
+                or self.call_data.get("call_sid")
+                or (self.call.call_sid if self.call else "unknown")
+            )
+            logger.info(
+                "Starting voice pipeline for call: %s",
+                call_sid,
+            )
+
+            greeting = build_initial_greeting(self.customer, self.call, self.call_purpose)
+            await worker.queue_frame(TTSSpeakFrame(greeting))
+
             await runner.run()
         finally:
             # Close the MCP HTTP session on disconnect so sockets don't leak across calls

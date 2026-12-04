@@ -9,6 +9,7 @@ from app.core.database import get_db
 from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 from app.schemas.calls import (
     CallResponse,
+    CallTranscriptResponse,
     CreateCall,
     OutboundCallRequest,
     UpdateCall,
@@ -146,6 +147,46 @@ def get_call(
             detail=f"Call with id {call_id} not found",
         )
     return call
+
+
+@router.get(
+    "/{call_id}/transcript",
+    response_model=CallTranscriptResponse,
+    summary="Get call transcript and summary",
+)
+def get_call_transcript(
+    call_id: UUID,
+    db: Session = Depends(get_db),
+):
+    call_service = CallService(db)
+    call = call_service.get_by_id(call_id)
+    if not call:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Call with id {call_id} not found",
+        )
+    return CallTranscriptResponse(
+        call_id=call.id,
+        call_sid=call.call_sid,
+        purpose=call.purpose,
+        summary=call.summary,
+        transcript=call.transcript or [],
+    )
+
+
+@router.post(
+    "/{call_id}/summary",
+    response_model=CallResponse,
+    summary="Generate or regenerate call summary",
+)
+async def generate_call_summary(
+    call_id: UUID,
+    db: Session = Depends(get_db),
+):
+    call_service = CallService(db)
+    updated = await call_service.generate_and_save_summary(call_id)
+    logger.info("Generated summary for call record %s", call_id)
+    return updated
 
 
 @router.patch(

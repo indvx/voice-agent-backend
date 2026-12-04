@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.enumeration.customers import ContactPreference
 from app.schemas.calls import Call
@@ -11,7 +11,7 @@ from app.schemas.calls import Call
 class CreateCustomer(BaseModel):
     phone_number: str = Field(..., min_length=1, description="Customer phone number")
     name: Optional[str] = None
-    email: Optional[str] = None
+    email: Optional[EmailStr] = None
     preferred_language: Optional[str] = Field(
         None,
         max_length=50,
@@ -26,7 +26,7 @@ class CreateCustomer(BaseModel):
 class UpdateCustomer(BaseModel):
     phone_number: Optional[str] = Field(None, min_length=1, description="Customer phone number")
     name: Optional[str] = None
-    email: Optional[str] = None
+    email: Optional[EmailStr] = None
     preferred_language: Optional[str] = Field(
         None,
         min_length=1,

@@ -1,6 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+import uuid
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.openapi.docs import get_swagger_ui_html
@@ -142,27 +143,40 @@ async def health():
 app.mount("/mcp", mcp_app)
 
 
-@app.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket):
+@app.websocket("/ws/{transport:str}")
+async def websocket_endpoint(
+    websocket: WebSocket,
+    transport: TelephonyProvider = TelephonyProvider.EXOTEL,
+):
     await websocket.accept()
     call_sid = None
     call_status = CallStatus.FAILED
+    pipeline_started = False
+    bot = None
 
     try:
-        transport_type, call_data = await parse_telephony_websocket(websocket)
+        if transport == TelephonyProvider.LOCAL:
+            transport_type = TelephonyProvider.LOCAL.value
+            call_sid = f"local_{uuid.uuid4().hex[:12]}"
+            params = websocket.query_params
+            call_data = {
+                "call_id": call_sid,
+                "from": (params.get("phone") or "").strip(),
+                "to": "voxflow-local-ui",
+                "name": (params.get("name") or "").strip(),
+                "direction": (params.get("direction") or "inbound").strip().lower(),
+                "purpose": (params.get("purpose") or "").strip() or None,
+            }
+        else:
+            transport_type, call_data = await parse_telephony_websocket(websocket)
+            if transport_type != transport.value:
+                logger.warning("Unsupported transport: %s", transport_type)
+                await websocket.close(code=1003)
+                return
+            call_sid = call_data.get("call_id") or call_data.get("call_sid")
 
-        if transport_type != "exotel":
-            logger.warning("Unsupported transport: %s", transport_type)
-            await websocket.close(code=1003)
-            return
-
-        call_sid = call_data.get("call_id") or call_data.get("call_sid")
-        logger.info("Connected call: %s (transport: %s)", call_sid, transport_type)
-
-        # Release the DB session before streaming audio so we don't hold a connection for the whole call
         with get_db_session() as db:
-            call_service = CallService(db)
-            customer, call = call_service.handle_call_start(
+            customer, call = CallService(db).handle_call_start(
                 call_data,
                 telephony=TelephonyProvider(transport_type),
             )
@@ -172,15 +186,19 @@ async def websocket_endpoint(websocket: WebSocket):
             call_data=call_data,
             customer=customer,
             call=call,
+            transport_type=transport_type,
         )
 
         logger.info("Starting voice bot for call: %s", call_sid)
+        pipeline_started = True
         await bot.run()
         logger.info("Voice bot finished for call: %s", call_sid)
 
         call_status = CallStatus.COMPLETED
 
     except WebSocketDisconnect:
+        if pipeline_started:
+            call_status = CallStatus.COMPLETED
         logger.info("WebSocket disconnected: %s", call_sid)
 
     except Exception:
@@ -190,19 +208,20 @@ async def websocket_endpoint(websocket: WebSocket):
         if call_sid:
             logger.info("Finalizing call record: %s (status: %s)", call_sid, call_status)
             try:
+                transcript = list(bot.transcript_entries) if bot and bot.transcript_entries else None
                 with get_db_session() as db:
                     call_service = CallService(db)
                     existing = call_service.get_by_sid(call_sid)
                     # Only finalize here if the provider's status webhook hasn't already ended the call
                     if existing and existing.call_status not in (
-                        CallStatus.COMPLETED,
                         CallStatus.FAILED,
                         CallStatus.BUSY,
                         CallStatus.NOT_ANSWERED,
                     ):
                         call_service.handle_call_end(
                             call_sid=call_sid,
-                            status=call_status,
+                            status=None if existing.call_status == CallStatus.COMPLETED else call_status,
+                            transcript=transcript,
                         )
             except Exception:
                 logger.exception("Failed to finalize call record: %s", call_sid)

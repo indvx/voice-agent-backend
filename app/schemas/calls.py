@@ -1,10 +1,17 @@
 from datetime import datetime
-from typing import Optional
+from typing import List, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
+
+
+class TranscriptEntry(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+    timestamp: str
+    interrupted: Optional[bool] = None
 
 
 class Customer(BaseModel):
@@ -66,6 +73,8 @@ class Call(BaseModel):
     to_number: str
     call_status: CallStatus
     purpose: Optional[str] = None
+    transcript: Optional[List[TranscriptEntry]] = None
+    summary: Optional[str] = None
     start_time: datetime
     end_time: Optional[datetime] = None
     duration: Optional[int] = None
@@ -78,3 +87,13 @@ class Call(BaseModel):
 
 class CallResponse(Call):
     customer: Optional[Customer] = None
+
+
+class CallTranscriptResponse(BaseModel):
+    call_id: UUID
+    call_sid: str
+    purpose: Optional[str] = None
+    summary: Optional[str] = None
+    transcript: List[TranscriptEntry] = []
+
+    model_config = ConfigDict(from_attributes=True)

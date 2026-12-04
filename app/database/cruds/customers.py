@@ -91,9 +91,7 @@ def get_all_customers(
     if sort_by:
         sort_by = sort_by.strip()
         if sort_by not in Customer.__table__.c.keys():
-            raise ValueError(
-                f"Invalid sort_by field: '{sort_by}'. Allowed fields are: {Customer.__table__.c.keys()}"
-            )
+            raise ValueError(f"Invalid sort_by field: '{sort_by}'")
         if sort_order == "desc":
             query = query.order_by(getattr(Customer, sort_by).desc())
         else:

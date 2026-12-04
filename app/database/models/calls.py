@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import uuid
 
-from sqlalchemy import Column, DateTime, Enum, ForeignKey, Integer, String, Uuid
+from sqlalchemy import Column, DateTime, Enum, ForeignKey, Integer, JSON, String, Text, Uuid
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -40,6 +40,8 @@ class Calls(Base):
         default=CallStatus.INITIATED,
     )
     purpose = Column(String, nullable=True)
+    transcript = Column(JSON, nullable=True)
+    summary = Column(Text, nullable=True)
     start_time = Column(
         DateTime(timezone=True),
         nullable=False,

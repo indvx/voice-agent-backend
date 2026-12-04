@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import logging
 from typing import Optional
 
@@ -6,6 +7,8 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.aggregators.llm_response_universal import (
     LLMContextAggregatorPair,
+    UserTurnStoppedMessage,
+    AssistantTurnStoppedMessage,
 )
 from pipecat.processors.audio.vad_processor import VADProcessor
 
@@ -62,14 +65,33 @@ class VoicePipeline:
 
     def __init__(self, customer=None, call=None, call_purpose: Optional[str] = None):
         self.vad = None
-        self.stt: BaseSTT = None
-        self.llm: BaseLLM = None
-        self.tts: BaseTTS = None
+        self.stt = None
+        self.llm = None
+        self.tts = None
         self.context = None
         self.mcp_client = None
         self.customer = customer
         self.call = call
         self.call_purpose = call_purpose
+        self.transcript_entries: list[dict] = []
+
+    def record_message(
+        self,
+        content: Optional[str],
+        timestamp: Optional[str] = None,
+        role: str = "user",
+        interrupted: bool = False,
+    ) -> None:
+        text = (content or "").strip()
+        if text:
+            self.transcript_entries.append(
+                {
+                    "role": role,
+                    "content": text,
+                    "timestamp": timestamp or datetime.now(timezone.utc).isoformat(),
+                    "interrupted": interrupted,
+                }
+            )
 
     async def build(self, transport):
         # Load whitelisted CRM tools from FastMCP so the LLM can fetch or update customer details
@@ -94,7 +116,20 @@ class VoicePipeline:
             tools=tools,
         )
 
-        context_pair = LLMContextAggregatorPair(self.context)
+        user_aggregator, assistant_aggregator = LLMContextAggregatorPair(self.context)
+
+        @user_aggregator.event_handler("on_user_turn_stopped")
+        async def on_user_turn_stopped(aggregator, strategy, message: UserTurnStoppedMessage):
+            self.record_message(message.content, timestamp=message.timestamp, role="user")
+
+        @assistant_aggregator.event_handler("on_assistant_turn_stopped")
+        async def on_assistant_turn_stopped(aggregator, message: AssistantTurnStoppedMessage):
+            self.record_message(
+                message.content,
+                timestamp=message.timestamp,
+                role="assistant",
+                interrupted=bool(message.interrupted),
+            )
 
         # Bidirectional pipeline: audio input -> VAD -> STT -> LLM -> TTS -> audio output
         return Pipeline(
@@ -102,11 +137,11 @@ class VoicePipeline:
                 transport.input(),
                 self.vad,
                 self.stt,
-                context_pair.user(),
+                user_aggregator,
                 self.llm,
                 self.tts,
                 transport.output(),
-                context_pair.assistant(),
+                assistant_aggregator,
             ]
         )
 

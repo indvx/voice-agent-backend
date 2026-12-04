@@ -4,25 +4,29 @@ from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketParams,
 )
 
+from app.voice.serializer import LocalBrowserSerializer
+
 
 class VoiceTransport:
 
-    def __init__(self, websocket, call_data):
+    def __init__(self, websocket, call_data, transport_type: str = "exotel"):
         self.websocket = websocket
         self.call_data = call_data
+        self.transport_type = transport_type
 
     def create(self):
-        stream_sid = self.call_data.get("stream_id") or self.call_data.get("stream_sid")
-        call_sid = self.call_data.get("call_id") or self.call_data.get("call_sid")
-        if not stream_sid or not call_sid:
-            raise ValueError("Missing stream_id or call_id in Exotel WebSocket handshake")
+        if self.transport_type == "local":
+            serializer = LocalBrowserSerializer()
+        else:
+            stream_sid = self.call_data.get("stream_id") or self.call_data.get("stream_sid")
+            call_sid = self.call_data.get("call_id") or self.call_data.get("call_sid")
+            if not stream_sid or not call_sid:
+                raise ValueError("Missing stream_id or call_id in Exotel WebSocket handshake")
+            serializer = ExotelFrameSerializer(
+                stream_sid=stream_sid,
+                call_sid=call_sid,
+            )
 
-        serializer = ExotelFrameSerializer(
-            stream_sid=stream_sid,
-            call_sid=call_sid,
-        )
-
-        # Exotel streams expect raw PCM frames without WAV headers
         return FastAPIWebsocketTransport(
             websocket=self.websocket,
             params=FastAPIWebsocketParams(
