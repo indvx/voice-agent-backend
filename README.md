@@ -35,7 +35,6 @@ backend/
 │   ├── api/v1/
 │   │   ├── webhook/
 │   │   │   └── call_webhook.py    # GET & POST call status webhook endpoints
-│   │   ├── appointments.py        # Placeholder (not yet implemented)
 │   │   ├── calls.py               # Call CRUD, query, and outbound call endpoints
 │   │   ├── customers.py           # Customer CRUD and search endpoints
 │   │   └── webhook_routes.py      # Webhook router registration
@@ -52,15 +51,12 @@ backend/
 │   ├── helpers/
 │   │   └── webhook.py             # Webhook payload extraction and call finalization
 │   ├── integrations/
-│   │   ├── calendar/
-│   │   │   └── google_calendar.py # Placeholder (not yet implemented)
 │   │   ├── llm/                   # BaseLLM + Groq, OpenAI, OpenRouter providers
 │   │   ├── stt/                   # BaseSTT + Deepgram Flux, Deepgram, Groq providers
-│   │   ├── telephony/             # Exotel outbound client, status normalizer (+ exotel_client.py placeholder)
-│   │   └── tts/                   # BaseTTS + Deepgram Flux, Deepgram, Groq providers (+ sarvam.py placeholder)
+│   │   ├── telephony/             # Exotel outbound client & status normalizer
+│   │   └── tts/                   # BaseTTS + Deepgram Flux, Deepgram, Groq providers
 │   ├── schemas/                   # Pydantic request/response schemas (calls, customers)
 │   ├── services/
-│   │   ├── appointment_service.py # Placeholder (not yet implemented)
 │   │   ├── call_service.py        # Inbound/outbound call lifecycle & persistence logic
 │   │   ├── customer_service.py    # Customer lookup, creation & update logic
 │   │   ├── summary_service.py     # Post-call LLM summary generation via BaseLLM
@@ -204,7 +200,6 @@ Interactive API documentation will be available at:
 | --- | --- | --- |
 | `GET` | `/` | Root status (`{"message": "AI Voice Agent API is running"}`) |
 | `GET` | `/health` | Health check (`{"status": "ok"}`) |
-| `GET` | `/demo` | Built-in browser Voice AI demo UI (mic/speaker, live transcript, CRM, summary) |
 | `WS` | `/ws/{transport}` | Unified voice WebSocket endpoint (`exotel` for 8 kHz telephony, `local` for 16 kHz browser UI) |
 | `MOUNT` | `/mcp` | FastMCP HTTP endpoint exposing allowed CRM tools |
 

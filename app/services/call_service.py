@@ -192,7 +192,24 @@ class CallService:
             )
             return customer, existing_call
 
-        customer, _ = self.customer_service.get_or_create_by_phone(phone_number=from_number)
+        # Fall back to placeholder values if WebSocket metadata omits caller/callee numbers
+        if not from_number:
+            from_number = "anonymous"
+        if not to_number:
+            to_number = "unknown"
+
+        customer_name = (call_data.get("name") or "").strip() or None
+        raw_direction = (call_data.get("direction") or "").strip().lower()
+        try:
+            direction = CallDirection(raw_direction) if raw_direction else CallDirection.INBOUND
+        except ValueError:
+            direction = CallDirection.INBOUND
+        purpose = call_data.get("purpose")
+
+        customer, _ = self.customer_service.get_or_create_by_phone(
+            phone_number=from_number,
+            name=customer_name,
+        )
 
         call = self.create_call(
             customer_id=customer.id,
