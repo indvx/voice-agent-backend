@@ -218,7 +218,7 @@ class CallService:
             to_number=to_number,
             call_direction=direction,
             call_status=CallStatus.CONNECTED,
-            telephony=provider,
+            telephony=telephony,
             purpose=purpose,
         )
         logger.info("Created call record id=%s for call_sid=%s (telephony=%s)", call.id, call_sid, provider)
