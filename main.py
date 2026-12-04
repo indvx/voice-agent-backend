@@ -6,6 +6,7 @@ import uuid
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from fastmcp.utilities.lifespan import combine_lifespans
 from pipecat.runner.utils import parse_telephony_websocket
 from sqlalchemy.exc import DataError, IntegrityError
@@ -55,6 +56,14 @@ app = FastAPI(
     )
 )
 
+# Enable CORS for frontend clients
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Map domain and database exceptions to clean HTTP responses
 @app.exception_handler(ValueError)

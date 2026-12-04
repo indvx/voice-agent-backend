@@ -221,7 +221,7 @@ class CallService:
             telephony=telephony,
             purpose=purpose,
         )
-        logger.info("Created call record id=%s for call_sid=%s (telephony=%s)", call.id, call_sid, provider)
+        logger.info("Created call record id=%s for call_sid=%s (telephony=%s)", call.id, call_sid, telephony)
 
         return customer, call
 
