@@ -12,7 +12,7 @@ class BaseLLM:
         self.model = (settings.llm_model or "").strip() or None
 
         if not self.api_key:
-            raise ValueError(f"LLM_API_KEY is required for LLM provider '{self.provider}'")
+            raise RuntimeError(f"LLM_API_KEY is required for LLM provider '{self.provider}'")
 
     def create_service(self):
         if type(self) is not BaseLLM:
@@ -30,7 +30,7 @@ class BaseLLM:
         }
         provider_cls = providers.get(self.provider)
         if not provider_cls:
-            raise ValueError(f"Unsupported LLM_PROVIDER: '{self.provider}'")
+            raise RuntimeError(f"Unsupported LLM_PROVIDER: '{self.provider}'")
 
         logger.info("Initializing LLM provider=%s", self.provider)
         return provider_cls().create_service()

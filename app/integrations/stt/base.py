@@ -12,7 +12,7 @@ class BaseSTT:
         self.model = (settings.stt_model or "").strip() or None
 
         if not self.api_key:
-            raise ValueError(f"STT_API_KEY is required for STT provider '{self.provider}'")
+            raise RuntimeError(f"STT_API_KEY is required for STT provider '{self.provider}'")
 
     def create_service(self):
         if type(self) is not BaseSTT:
@@ -29,7 +29,7 @@ class BaseSTT:
         }
         provider_cls = providers.get(self.provider)
         if not provider_cls:
-            raise ValueError(f"Unsupported STT_PROVIDER: '{self.provider}'")
+            raise RuntimeError(f"Unsupported STT_PROVIDER: '{self.provider}'")
 
         logger.info("Initializing STT provider=%s", self.provider)
         return provider_cls().create_service()

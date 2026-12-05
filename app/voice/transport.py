@@ -4,7 +4,7 @@ from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketParams,
 )
 
-from app.voice.serializer import LocalBrowserSerializer
+from pipecat.serializers.protobuf import ProtobufFrameSerializer
 
 
 class VoiceTransport:
@@ -16,7 +16,7 @@ class VoiceTransport:
 
     def create(self):
         if self.transport_type == "local":
-            serializer = LocalBrowserSerializer()
+            serializer = ProtobufFrameSerializer()
         else:
             stream_sid = self.call_data.get("stream_id") or self.call_data.get("stream_sid")
             call_sid = self.call_data.get("call_id") or self.call_data.get("call_sid")

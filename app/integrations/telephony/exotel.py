@@ -39,7 +39,7 @@ async def initiate_exotel_call(
         if not value
     ]
     if missing:
-        raise ValueError(f"Missing Exotel configuration: {', '.join(missing)}")
+        raise RuntimeError(f"Missing Exotel configuration: {', '.join(missing)}")
 
     customer_number = clean_phone_number(to_number)
     exo_caller_id = clean_phone_number(caller_id)

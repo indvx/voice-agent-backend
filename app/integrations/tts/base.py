@@ -13,7 +13,7 @@ class BaseTTS:
         self.voice = (settings.tts_voice or "").strip() or None
 
         if not self.api_key:
-            raise ValueError(f"TTS_API_KEY is required for TTS provider '{self.provider}'")
+            raise RuntimeError(f"TTS_API_KEY is required for TTS provider '{self.provider}'")
 
     def create_service(self):
         if type(self) is not BaseTTS:
@@ -30,7 +30,7 @@ class BaseTTS:
         }
         provider_cls = providers.get(self.provider)
         if not provider_cls:
-            raise ValueError(f"Unsupported TTS_PROVIDER: '{self.provider}'")
+            raise RuntimeError(f"Unsupported TTS_PROVIDER: '{self.provider}'")
 
         logger.info("Initializing TTS provider=%s voice=%s", self.provider, self.voice or "default")
         return provider_cls().create_service()
