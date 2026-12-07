@@ -54,8 +54,14 @@ class VoiceBot:
             call=self.call,
             call_purpose=self.call_purpose,
         )
-        self.transcript_entries =  self.pipeline_builder.transcript_entries
-        self.recording_url = self.pipeline_builder.recording_url
+
+    @property
+    def transcript_entries(self) -> list:
+        return self.pipeline_builder.transcript_entries
+
+    @property
+    def recording_url(self) -> Optional[str]:
+        return self.pipeline_builder.recording_url
 
     async def run(self):
         transport = self.transport_service.create()

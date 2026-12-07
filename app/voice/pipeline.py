@@ -70,6 +70,8 @@ class VoicePipeline:
         self.stt = BaseSTT().create_service()
         self.tts = BaseTTS().create_service()
         self.llm = BaseLLM().create_service()
+        self.recording_url = None
+        self.audio_buffer = None
 
         if settings.recording_enabled:
             self.audio_buffer = AudioBufferProcessor(num_channels=1, auto_start_recording=True)
