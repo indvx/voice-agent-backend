@@ -13,6 +13,7 @@ from app.database.models.customers import Customer
 from app.enumeration.calls import CallDirection, CallStatus, TelephonyProvider
 from app.integrations.telephony.exotel import clean_phone_number, initiate_exotel_call
 from app.services.customer_service import CustomerService
+from app.services.recording_service import RecordingService
 from app.services.summary_service import CallSummaryService
 from app.services.utility_service import UtilityService
 logger = logging.getLogger(__name__)
@@ -24,6 +25,7 @@ class CallService:
         self.customer_service = CustomerService(db)
         self.utility_service = UtilityService()
         self.summary_service = CallSummaryService()
+        self.recording_service = RecordingService()
 
     def create_call(
         self,
@@ -156,7 +158,10 @@ class CallService:
         return call_crud.update_call(self.db, call)
 
     def delete(self, call: Calls) -> Calls:
-        return call_crud.delete_call(self.db, call)
+        call_id = call.id
+        deleted = call_crud.delete_call(self.db, call)
+        self.recording_service.delete(call_id)
+        return deleted
 
     def get_calls_by_customer(self, customer_id: uuid.UUID) -> list[Calls]:
         if not self.customer_service.get_by_id(customer_id):
@@ -246,9 +251,9 @@ class CallService:
         elif call.end_time is None:
             call.end_time = datetime.now(timezone.utc)
 
-        if recording_url and recording_url.strip():
+        if recording_url and recording_url.strip() and not call.recording_url:
             call.recording_url = recording_url.strip()
-        
+
         if transcript is not None:
             call.transcript = transcript
 
