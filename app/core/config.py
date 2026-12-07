@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     exotel_caller_id: Optional[str] = None
     exotel_app_id: Optional[str] = None
 
+    # Audio Recording
+    recording_enabled: bool = True
+    recording_dir: str = "recordings"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

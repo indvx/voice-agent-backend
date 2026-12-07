@@ -10,56 +10,19 @@ from pipecat.processors.aggregators.llm_response_universal import (
     UserTurnStoppedMessage,
     AssistantTurnStoppedMessage,
 )
+from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.audio.vad_processor import VADProcessor
 
+from app.core.config import settings
 from app.enumeration.calls import CallDirection
 from app.integrations.llm.base import BaseLLM
 from app.integrations.stt.base import BaseSTT
 from app.integrations.tts.base import BaseTTS
+from app.services.recording_service import RecordingService
 from app.tools.mcp_client import create_mcp_client
-from app.voice.prompts import OUTBOUND_SYSTEM_PROMPT, SYSTEM_PROMPT
+from app.voice.prompts import build_system_prompt
 
 logger = logging.getLogger(__name__)
-
-
-def build_system_prompt(customer=None, call=None, call_purpose: Optional[str] = None) -> str:
-    customer_id = customer.id if customer else None
-    customer_name = customer.name if customer and customer.name else "Unknown"
-    customer_phone = customer.phone_number if customer else None
-    preferred_language = (
-        customer.preferred_language
-        if customer and customer.preferred_language
-        else "Not recorded yet"
-    )
-    contact_preference = (
-        customer.contact_preference
-        if customer and customer.contact_preference
-        else "Not recorded yet"
-    )
-    call_id = call.id if call else None
-    purpose = call_purpose if call_purpose is not None else (call.purpose if call else None)
-
-    if call and call.call_direction == CallDirection.OUTBOUND:
-        return OUTBOUND_SYSTEM_PROMPT.format(
-            customer_id=customer_id,
-            customer_name=customer_name,
-            customer_phone_number=customer_phone,
-            preferred_language=preferred_language,
-            contact_preference=contact_preference,
-            call_id=call_id,
-            call_purpose=purpose or "Follow up regarding our services.",
-        )
-
-    return SYSTEM_PROMPT.format(
-        customer_phone_number=customer_phone,
-        customer_id=customer_id,
-        customer_name=customer_name,
-        preferred_language=preferred_language,
-        contact_preference=contact_preference,
-        call_id=call_id,
-        call_purpose=purpose or "Not recorded yet",
-    )
-
 
 class VoicePipeline:
 
@@ -68,12 +31,14 @@ class VoicePipeline:
         self.stt = None
         self.llm = None
         self.tts = None
+        self.audio_buffer: Optional[AudioBufferProcessor] = None
         self.context = None
         self.mcp_client = None
         self.customer = customer
         self.call = call
         self.call_purpose = call_purpose
         self.transcript_entries: list[dict] = []
+        self.recording_url: Optional[str] = None
 
     def record_message(
         self,
@@ -106,6 +71,20 @@ class VoicePipeline:
         self.tts = BaseTTS().create_service()
         self.llm = BaseLLM().create_service()
 
+        if settings.recording_enabled:
+            self.audio_buffer = AudioBufferProcessor(num_channels=1, auto_start_recording=True)
+
+            @self.audio_buffer.event_handler("on_audio_data")
+            async def on_audio_data(buffer, audio: bytes, sample_rate: int, num_channels: int):
+                if not audio or self.call is None:
+                    return
+                try:
+                    self.recording_url = await RecordingService().save_wav(
+                        self.call.id, audio, sample_rate, num_channels
+                    )
+                except Exception:
+                    logger.exception("Failed saving recording for call_id=%s", self.call.id)
+
         self.context = LLMContext(
             [
                 {
@@ -131,21 +110,29 @@ class VoicePipeline:
                 interrupted=bool(message.interrupted),
             )
 
-        # Bidirectional pipeline: audio input -> VAD -> STT -> LLM -> TTS -> audio output
-        return Pipeline(
-            [
-                transport.input(),
-                self.vad,
-                self.stt,
-                user_aggregator,
-                self.llm,
-                self.tts,
-                transport.output(),
-                assistant_aggregator,
-            ]
-        )
+        processors = [
+            transport.input(),
+            self.vad,
+            self.stt,
+            user_aggregator,
+            self.llm,
+            self.tts,
+            transport.output(),
+        ]
+        if self.audio_buffer is not None:
+            processors.append(self.audio_buffer)
+        processors.append(assistant_aggregator)
+
+        return Pipeline(processors)
 
     async def close(self):
+        if self.audio_buffer is not None:
+            try:
+                await self.audio_buffer.stop_recording()
+                await self.audio_buffer.cleanup()
+            except Exception:
+                logger.exception("Failed stopping audio recording")
+
         if self.mcp_client is not None:
             try:
                 await self.mcp_client.close()

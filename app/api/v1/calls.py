@@ -3,6 +3,7 @@ from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -16,6 +17,7 @@ from app.schemas.calls import (
     UpdateCallPurpose,
 )
 from app.services.call_service import CallService
+from app.services.recording_service import RecordingService
 
 logger = logging.getLogger(__name__)
 
@@ -171,6 +173,44 @@ def get_call_transcript(
         purpose=call.purpose,
         summary=call.summary,
         transcript=call.transcript or [],
+    )
+
+
+@router.get(
+    "/{call_id}/recording",
+    summary="Stream or download call recording",
+    responses={
+        200: {"content": {"audio/wav": {}}, "description": "WAV audio recording"},
+        404: {"description": "Call or recording not found"},
+    },
+)
+def get_call_recording(
+    call_id: UUID,
+    db: Session = Depends(get_db),
+):
+    call_service = CallService(db)
+    call = call_service.get_by_id(call_id)
+    if not call:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Call with id {call_id} not found",
+        )
+
+    recording_path = RecordingService().get_existing_path(call.id)
+    if recording_path:
+        return FileResponse(
+            path=recording_path,
+            media_type="audio/wav",
+            filename=f"{call.id}.wav",
+            content_disposition_type="inline",
+        )
+
+    if call.recording_url and not call.recording_url.rstrip("/").endswith(f"/calls/{call.id}/recording"):
+        return RedirectResponse(url=call.recording_url)
+
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"Recording for call {call_id} not found",
     )
 
 

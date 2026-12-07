@@ -218,6 +218,7 @@ async def websocket_endpoint(
             logger.info("Finalizing call record: %s (status: %s)", call_sid, call_status)
             try:
                 transcript = list(bot.transcript_entries) if bot and bot.transcript_entries else None
+                recording_url = bot.recording_url if bot else None
                 with get_db_session() as db:
                     call_service = CallService(db)
                     existing = call_service.get_by_sid(call_sid)
@@ -230,6 +231,7 @@ async def websocket_endpoint(
                         call_service.handle_call_end(
                             call_sid=call_sid,
                             status=None if existing.call_status == CallStatus.COMPLETED else call_status,
+                            recording_url=recording_url,
                             transcript=transcript,
                         )
             except Exception:
