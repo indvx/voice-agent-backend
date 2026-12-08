@@ -1,65 +1,98 @@
 import asyncio
-import io
 import logging
 import uuid
-import wave
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urlsplit
 from app.core.config import settings
+import boto3
+from botocore.config import Config
 
 logger = logging.getLogger(__name__)
 
 
 class RecordingService:
     def __init__(
-        self,
-        base_dir: Optional[str | Path] = None,
-        base_url: Optional[str] = None,
+        self
     ):
-        self.base_dir = Path(base_dir or settings.recording_dir or "recordings").resolve()
-        self.base_url = (base_url if base_url is not None else settings.base_url).rstrip("/")
+        self.main_dir = settings.recording_dir
+        self.base_dir = Path(self.main_dir).resolve()
+        self.bucket = settings.s3_bucket_name
+        s3_config = {"signature_version": "s3v4"}
+        if settings.s3_force_path_style:
+            s3_config["s3"] = {"addressing_style": "path"}
 
-    def _encode_wav(
-        self,
-        audio: bytes,
-        sample_rate: int,
-        num_channels: int,
-    ) -> bytes:
-        buffer = io.BytesIO()
+        client_kwargs = {
+            "service_name": "s3",
+            "region_name": settings.aws_region,
+            "config": Config(**s3_config),
+        }
 
-        with wave.open(buffer, "wb") as wav:
-            wav.setnchannels(num_channels)
-            wav.setsampwidth(2)
-            wav.setframerate(sample_rate)
-            wav.writeframes(audio)
+        if settings.aws_endpoint_url_s3:
+            client_kwargs["endpoint_url"] = settings.aws_endpoint_url_s3
+        if settings.aws_access_key_id:
+            client_kwargs["aws_access_key_id"] = settings.aws_access_key_id
+        if settings.aws_secret_access_key:
+            client_kwargs["aws_secret_access_key"] = settings.aws_secret_access_key
 
-        return buffer.getvalue()
+        self.client = boto3.client(**client_kwargs)
+    
+    @property
+    def s3_is_enabled(self) -> bool:
+        return bool(settings.aws_endpoint_url_s3 and settings.aws_access_key_id and settings.aws_secret_access_key)
 
     async def save_wav(
         self,
         call_id: uuid.UUID | str,
-        audio: bytes,
-        sample_rate: int,
-        num_channels: int,
+        wav_data:bytes
+
     ) -> Optional[str]:
-        if not audio:
+        if not wav_data:
             return None
-
-        wav_bytes = await asyncio.to_thread(
-            self._encode_wav, audio, sample_rate, num_channels
-        )
-
+        
+        if self.s3_is_enabled:
+            key = f"{self.main_dir}/{call_id}.wav"
+            self.upload_file_s3(wav_data, key)
+            return key
+        
         path = self.base_dir / f"{call_id}.wav"
         await asyncio.to_thread(
             lambda: (
                 path.parent.mkdir(parents=True, exist_ok=True),
-                path.write_bytes(wav_bytes),
+                path.write_bytes(wav_data),
             )
         )
 
         logger.info("Recording saved locally: %s", path)
         return str(call_id)
+    
+    def upload_file_s3(self, body: bytes, key: str, content_type: Optional[str] = None) -> str:
+        put_kwargs = {
+            "Bucket": self.bucket,
+            "Key": key,
+            "Body": body,
+        }
+        if content_type:
+            put_kwargs["ContentType"] = content_type
+
+        self.client.put_object(**put_kwargs)
+        logger.info(f"Uploaded file to S3: bucket={self.bucket}, key={key}")
+        return key
+    
+    def get_presigned_url_s3(self, key: str, expires_in: int = 3600) -> str:
+        return self.client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": self.bucket, "Key": key},
+        )
+    
+    def delete_file_s3(self, key: str) -> bool:
+        try:
+            self.client.delete_object(Bucket=self.bucket, Key=key)
+            logger.info(f"Deleted file from S3: bucket={self.bucket}, key={key}")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to delete S3 object {key}: {str(e)}")
+            return False
+
 
     def get_path(self, call_id: uuid.UUID | str) -> Path:
         return self.base_dir / f"{call_id}.wav"
@@ -69,6 +102,9 @@ class RecordingService:
         return path if path.is_file() and path.stat().st_size > 0 else None
 
     def delete(self, call_id: uuid.UUID | str) -> None:
-
+        if self.s3_is_enabled:
+            key = f"{self.main_dir}/{call_id}.wav"
+            self.delete_file_s3(key)
+            return
         self.get_path(call_id).unlink(missing_ok=True)
         logger.info("Recording deleted: %s", call_id)

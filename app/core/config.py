@@ -41,6 +41,14 @@ class Settings(BaseSettings):
     recording_enabled: bool = True
     recording_dir: str = "recordings"
 
+    # S3 / Object storage credentials and endpoint
+    aws_endpoint_url_s3: Optional[str] = None
+    aws_access_key_id: Optional[str] = None
+    aws_secret_access_key: Optional[str] = None
+    aws_region: Optional[str] = "us-east-2"
+    s3_bucket_name: str = "assets"
+    s3_force_path_style: bool = True
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

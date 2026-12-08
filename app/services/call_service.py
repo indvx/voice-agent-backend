@@ -123,7 +123,8 @@ class CallService:
         customer_id: Optional[uuid.UUID] = None,
         telephony: Optional[TelephonyProvider] = None,
     ) -> list[Calls]:
-        return call_crud.get_all_calls(
+
+        calls = call_crud.get_all_calls(
             db=self.db,
             skip=skip,
             limit=limit,
@@ -133,6 +134,11 @@ class CallService:
             customer_id=customer_id,
             telephony=telephony,
         )
+        for call in calls:
+            if call.recording_url and call.recording_url.endswith(".wav"):
+                call.recording_url = self.recording_service.get_presigned_url_s3(call.recording_url)
+
+        return calls
 
     def update(self, call: Calls, call_in=None) -> Calls:
         if call_in is None:

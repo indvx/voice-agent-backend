@@ -88,6 +88,7 @@ def get_all_calls(
         query = query.filter(Calls.customer_id == customer_id)
     if telephony:
         query = query.filter(Calls.telephony == telephony)
+
     return query.order_by(Calls.created_at.desc()).offset(skip).limit(limit).all()
 
 
