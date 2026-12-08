@@ -21,6 +21,8 @@ from app.integrations.tts.base import BaseTTS
 from app.services.recording_service import RecordingService
 from app.tools.mcp_client import create_mcp_client
 from app.voice.prompts import build_system_prompt
+from pipecat.audio.utils import pcm_to_wav
+
 
 logger = logging.getLogger(__name__)
 
@@ -81,9 +83,8 @@ class VoicePipeline:
                 if not audio or self.call is None:
                     return
                 try:
-                    self.recording_url = await RecordingService().save_wav(
-                        self.call.id, audio, sample_rate, num_channels
-                    )
+                    wav_data = pcm_to_wav(audio, sample_rate=sample_rate, num_channels=num_channels)
+                    self.recording_url = await RecordingService().save_wav(self.call.id, wav_data)
                 except Exception:
                     logger.exception("Failed saving recording for call_id=%s", self.call.id)
 
