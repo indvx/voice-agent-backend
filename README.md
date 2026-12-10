@@ -1,260 +1,301 @@
 # Voice Agent Backend
 
-FastAPI backend for an AI CRM voice agent built with [Pipecat](https://github.com/pipecat-ai/pipecat), [FastMCP](https://github.com/jlowin/fastmcp), SQLAlchemy, and PostgreSQL. It handles inbound and outbound Exotel telephony streams over WebSockets, runs a configurable real-time STT/LLM/TTS voice pipeline, exposes CRM customer operations to the LLM over MCP, and persists customers and call records in PostgreSQL.
-
-## Features
-
-- **Real-Time Voice Pipeline (`app/voice/`)**: Streams 8 kHz Exotel telephony audio (`WS /ws/exotel`) and 16 kHz local browser audio (`WS /ws/local`) over a unified WebSocket endpoint (`WS /ws/{transport}`) using `ExotelFrameSerializer` / `LocalBrowserSerializer`, Silero VAD (`SileroVADAnalyzer`), and configurable STT, LLM, and TTS services.
-- **Modular AI Providers (`app/integrations/`)**: Switch LLM, STT, and TTS providers independently via environment variables:
-  - **LLM (`LLM_PROVIDER`)**: `groq` (default), `openai`, `openrouter`
-  - **STT (`STT_PROVIDER`)**: `deepgram_flux` (default), `deepgram`, `groq`
-  - **TTS (`TTS_PROVIDER`)**: `deepgram_flux` (default), `deepgram`, `groq`
-- **Inbound & Outbound Telephony (`app/integrations/telephony/`, `app/services/call_service.py`)**: Automatically looks up or creates callers on inbound calls and dials outbound calls through Exotel (`POST /api/v1/calls/outbound`) with optional call `purpose` context and dedicated outbound prompts/greetings.
-- **MCP Tool Integration (`app/tools/`)**: Generates MCP tools from the FastAPI OpenAPI schema using FastMCP's `OpenAPIProvider` mounted at `/mcp`, restricts exposed tools via `ALLOWED_TOOLS`, and connects them to the Pipecat LLM context via `MCPClient`.
-- **CRM & Call Tracking (`app/api/v1/`, `app/services/`, `app/database/`)**: REST APIs and service layer for managing customers (including `preferred_language` and `contact_preference`) and call history.
-- **Call Transcript & AI Summary (`app/voice/`, `app/services/summary_service.py`)**: Captures chronological user/assistant conversation turns during live calls, generates a concise post-call summary using `BaseLLM` / Pipecat `run_inference`, and exposes `GET /api/v1/calls/{call_id}/transcript` and `POST /api/v1/calls/{call_id}/summary`.
-- **Telephony Status Webhooks (`app/api/v1/webhook/`)**: Captures call completion status, duration, and recording URLs via `GET` and `POST /api/v1/webhooks/call/status/{provider}` (supports query params, form data, and JSON payloads with provider status normalization).
-- **Database Migrations (`alembic/`)**: Alembic migration history for `customers` and `calls` tables, enums, timezone-aware timestamps, and cascade deletes.
+Backend for an AI voice agent that handles voice calls, saves customer details, tracks calls, and connects to AI providers for speech-to-text, text generation, and text-to-speech.
 
 ## Tech Stack
 
-- **Web Framework**: FastAPI (`fastapi[standard]==0.165.0`), Uvicorn `0.54.0`
-- **Voice AI**: `pipecat-ai==1.17.0` (`deepgram`, `elevenlabs`, `groq`, `openai`, `mcp`), Silero VAD (`onnxruntime`)
-- **MCP Server**: `fastmcp==4.2.5`
-- **HTTP & Config**: `httpx>=0.27.0`, `pyyaml>=6.0.1`, Pydantic `2.14.4`, `pydantic-settings==2.16.3`, `python-dotenv==1.2.4`
-- **Database**: PostgreSQL, SQLAlchemy `2.1.9`, `psycopg` `3.3.9` (`psycopg[binary]`), Alembic `1.20.1`
+- Python
+- FastAPI
+- Pipecat
+- FastMCP
+- SQLAlchemy
+- PostgreSQL
+- Alembic
+- Exotel
+- Groq / OpenAI / OpenRouter
+- Deepgram / Groq
+
+## Features
+
+- Customer CRUD APIs
+- Call creation and tracking
+- Inbound and outbound Exotel calls
+- Real-time voice WebSocket support
+- Speech-to-text, LLM, and text-to-speech
+- MCP tools for customer and call data
+- Call transcripts and summaries
+- Exotel call status webhooks
+- PostgreSQL database migrations
 
 ## Project Structure
 
 ```text
-backend/
-├── alembic/
-│   ├── versions/                  # Migration scripts for customers and calls
-│   └── env.py                     # Alembic environment setup
-├── app/
-│   ├── api/v1/
-│   │   ├── webhook/
-│   │   │   └── call_webhook.py    # GET & POST call status webhook endpoints
-│   │   ├── calls.py               # Call CRUD, query, and outbound call endpoints
-│   │   ├── customers.py           # Customer CRUD and search endpoints
-│   │   └── webhook_routes.py      # Webhook router registration
-│   ├── core/
-│   │   ├── config.py              # Pydantic environment settings loader
-│   │   ├── database.py            # SQLAlchemy engine, SessionLocal, Base, get_db, get_db_session
-│   │   └── exceptions.py          # ResourceConflictError, ResourceNotFoundError, ExternalTelephonyError
-│   ├── database/
-│   │   ├── cruds/                 # Database query helpers (calls, customers)
-│   │   └── models/                # SQLAlchemy models (Calls, Customer)
-│   ├── enumeration/
-│   │   ├── calls.py               # CallDirection, CallStatus, TelephonyProvider
-│   │   └── customers.py           # ContactPreference (call, email, sms)
-│   ├── helpers/
-│   │   └── webhook.py             # Webhook payload extraction and call finalization
-│   ├── integrations/
-│   │   ├── llm/                   # BaseLLM + Groq, OpenAI, OpenRouter providers
-│   │   ├── stt/                   # BaseSTT + Deepgram Flux, Deepgram, Groq providers
-│   │   ├── telephony/             # Exotel outbound client & status normalizer
-│   │   └── tts/                   # BaseTTS + Deepgram Flux, Deepgram, Groq providers
-│   ├── schemas/                   # Pydantic request/response schemas (calls, customers)
-│   ├── services/
-│   │   ├── call_service.py        # Inbound/outbound call lifecycle & persistence logic
-│   │   ├── customer_service.py    # Customer lookup, creation & update logic
-│   │   ├── summary_service.py     # Post-call LLM summary generation via BaseLLM
-│   │   └── utility_service.py     # Shared service helper utilities
-│   ├── static/
-│   │   └── brand/
-│   │       └── favicon.ico        # Custom Swagger UI & browser favicon
-│   ├── tools/
-│   │   ├── mcp_client.py          # Pipecat MCPClient factory & connectivity test
-│   │   └── mcp_server.py          # FastMCP OpenAPI tool setup & allowlist
-│   └── voice/
-│       ├── bot.py                 # VoiceBot entrypoint and inbound/outbound greeting
-│       ├── handlers.py            # WebSocket connect/disconnect handlers
-│       ├── pipeline.py            # Pipecat VAD -> STT -> LLM -> TTS pipeline
-│       ├── prompts.py             # Inbound & outbound CRM assistant system prompts
-│       └── transport.py           # FastAPIWebsocketTransport + ExotelFrameSerializer & LocalBrowserSerializer
-├── .env-copy                      # Environment variable template
-├── .gitignore                     # Ignores .venv, .env, __pycache__
-├── alembic.ini                    # Alembic configuration
-├── main.py                        # FastAPI app, lifespan, exception handlers, /ws, /mcp
-├── README.md
-├── requirements.txt
-└── start.sh                       # Production startup script (migrations + uvicorn)
+app/
+  api/v1/            API routes
+  core/              Config and database setup
+  database/          Models and CRUD code
+  enumeration/       Enum values
+  helpers/           Helper functions
+  integrations/      LLM, STT, TTS and telephony code
+  schemas/           Pydantic request/response schemas
+  services/          Business logic
+  tools/             MCP client and server
+  voice/             Voice pipeline and WebSocket handlers
+alembic/             Database migrations
+main.py              FastAPI entry point
+requirements.txt     Python packages
+start.sh             Production startup script
 ```
 
-## Prerequisites
+## Requirements
 
-- Python 3 (environment uses Python 3.14)
-- PostgreSQL database
-- API keys for your chosen `LLM_PROVIDER`, `STT_PROVIDER`, and `TTS_PROVIDER`
-- Exotel account credentials (`EXOTEL_*`) for live calls and outbound dialing
-- A public HTTPS/WSS tunnel (such as ngrok) when receiving live Exotel WebSocket streams and status webhooks
+- Python 3
+- PostgreSQL
+- API keys for LLM, STT and TTS
+- Exotel account for outbound calls
+- Public HTTPS/WSS URL for Exotel webhooks
 
-## Setup & Installation
+## Setup
 
-### 1. Clone Repository
+### 1. Clone the project
 
 ```bash
-git clone https://github.com/<username>/voice-agent-backend.git
+git clone https://github.com/indvx/voice-agent-backend.git
 cd voice-agent-backend
 ```
 
-### 2. Create a virtual environment and install dependencies
+### 2. Create a virtual environment
 
 ```bash
-python3 -m venv .venv
+python -m venv .venv
 source .venv/bin/activate
+```
+
+Windows:
+
+```bash
+.venv\Scripts\activate
+```
+
+### 3. Install dependencies
+
+```bash
 pip install -r requirements.txt
 ```
 
-### 3. Configure environment variables
+### 4. Add environment variables
 
-Copy `.env-copy` to `.env` in the repository root and fill in your values:
+Create `.env` from the example:
 
 ```bash
 cp .env-copy .env
 ```
 
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `BASE_URL` | Yes | - | Public or local base URL of this server (used by FastMCP OpenAPI routing, `MCPClient`, and Exotel `StatusCallback`, e.g. `http://localhost:8000` or your tunnel URL) |
-| `DATABASE_URL` | Yes | - | PostgreSQL SQLAlchemy connection URL (`postgresql+psycopg://user:password@localhost:5432/voice_agent`) |
-| `LLM_PROVIDER` | No | `groq` | LLM provider: `groq`, `openai`, or `openrouter` |
-| `LLM_API_KEY` | Yes* | - | API key for the configured `LLM_PROVIDER` |
-| `LLM_MODEL` | No | Provider default | Optional model override for the configured `LLM_PROVIDER` |
-| `STT_PROVIDER` | No | `deepgram_flux` | STT provider: `deepgram_flux`, `deepgram`, or `groq` |
-| `STT_API_KEY` | Yes* | - | API key for the configured `STT_PROVIDER` |
-| `STT_MODEL` | No | Provider default | Optional model override for the configured `STT_PROVIDER` |
-| `TTS_PROVIDER` | No | `deepgram_flux` | TTS provider: `deepgram_flux`, `deepgram`, or `groq` |
-| `TTS_API_KEY` | Yes* | - | API key for the configured `TTS_PROVIDER` |
-| `TTS_VOICE` | No | Provider default | Voice identifier for TTS |
-| `TTS_MODEL` | No | Provider default | Optional TTS model override |
-| `EXOTEL_ACCOUNT_SID` | Outbound | - | Exotel Account SID |
-| `EXOTEL_API_KEY` | Outbound | - | Exotel API key |
-| `EXOTEL_API_TOKEN` | Outbound | - | Exotel API token |
-| `EXOTEL_SUBDOMAIN` | No | `api.in.exotel.com` | Exotel API cluster subdomain |
-| `EXOTEL_CALLER_ID` | Outbound | - | Exotel ExoPhone / caller ID |
-| `EXOTEL_APP_ID` | Outbound | - | Exotel voice flow / applet ID |
-| `PORT` | No | `8000` | Port used by `start.sh` |
+Update the values inside `.env`.
 
-> **Notes**:
-> - `*` `LLM_API_KEY`, `STT_API_KEY`, and `TTS_API_KEY` are optional in `app/core/config.py` so the REST API can boot without voice credentials, but they are required whenever a WebSocket voice session starts.
-> - For `deepgram_flux` and `deepgram` TTS, `TTS_VOICE` is used first and falls back to `TTS_MODEL` if `TTS_VOICE` is not set. For `groq` TTS, `TTS_VOICE` and `TTS_MODEL` are passed independently.
-> - `requirements.txt` installs `psycopg` (`psycopg[binary]`), which uses the `postgresql+psycopg://...` scheme.
+```env
+BASE_URL=http://localhost:8000
+DATABASE_URL=postgresql+psycopg://postgres:password@localhost:5432/voice_agent
 
-### 4. Run database migrations
+LLM_PROVIDER=groq
+LLM_API_KEY=
+LLM_MODEL=
 
-Run Alembic from the backend root (`main.py` directory) so `alembic/env.py` can resolve `app.*` and `.env`:
+STT_PROVIDER=deepgram_flux
+STT_API_KEY=
+STT_MODEL=
+
+TTS_PROVIDER=deepgram_flux
+TTS_API_KEY=
+TTS_VOICE=
+TTS_MODEL=
+```
+
+For outbound Exotel calls, add:
+
+```env
+EXOTEL_ACCOUNT_SID=
+EXOTEL_API_KEY=
+EXOTEL_API_TOKEN=
+EXOTEL_SUBDOMAIN=api.in.exotel.com
+EXOTEL_CALLER_ID=
+EXOTEL_APP_ID=
+```
+
+### 5. Run database migrations
 
 ```bash
 alembic upgrade head
 ```
 
-### 5. Run the application
+### 6. Start the server
 
-- **Local development** (run from the backend root after `alembic upgrade head`):
-  ```bash
-  uvicorn main:app --host 0.0.0.0 --port 8000 --reload
-  ```
-- **Production script (`start.sh`)** (runs migrations then starts Uvicorn without `--reload`, defaulting `PORT` to `8000`):
-  ```bash
-  chmod +x start.sh
-  ./start.sh
-  ```
+Development:
 
-Interactive API documentation will be available at:
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
+```bash
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
 
-## Architecture & Call Flow
+Production:
 
-1. **Startup & MCP Registration (`main.py`, `app/tools/mcp_server.py`)**:
-   - During application lifespan startup, `register_crm_tools` converts the FastAPI OpenAPI spec into MCP tools via `OpenAPIProvider` using `settings.base_url`.
-   - The MCP ASGI app is mounted at `/mcp`.
-   - Only tools listed in `ALLOWED_TOOLS` remain enabled:
-     - `get_customer_by_phone_number_api_v1_customers_phone`
-     - `get_customer_by_id_api_v1_customers`
-     - `update_customer_details_api_v1_customers`
-     - `update_call_purpose_api_v1_calls`
+```bash
+chmod +x start.sh
+./start.sh
+```
 
-2. **Inbound & Outbound Voice Calls (`WS /ws`, `POST /api/v1/calls/outbound`, `app/voice/`)**:
-   - **Outbound**: `POST /api/v1/calls/outbound` looks up the customer, calls Exotel's `Calls/connect.json` endpoint (`app/integrations/telephony/exotel.py`) with `StatusCallback` pointing to `{BASE_URL}/api/v1/webhooks/call/status/exotel`, and persists an `outbound` / `initiated` `Calls` record with the caller-defined `purpose`.
-   - **WebSocket connect**: `parse_telephony_websocket` inspects the incoming stream. Transports other than `"exotel"` are rejected with WebSocket close code `1003`.
-   - `CallService.handle_call_start` either resumes an existing `Calls` row matching `call_sid` (for outbound calls, marking it `connected`) or looks up/creates the `Customer` by caller phone number (defaulting to `"anonymous"`) and creates an `inbound` / `connected` `Calls` record.
-   - `VoiceBot` initializes `FastAPIWebsocketTransport` with `ExotelFrameSerializer` (`add_wav_header=False`) at 8 kHz audio sample rate, sends an inbound or outbound greeting (`build_initial_greeting`, using `call.purpose` for outbound calls), and runs the Pipecat pipeline:
-     ```text
-     Exotel Audio In -> Silero VAD -> STT (Deepgram Flux / Deepgram / Groq) -> LLM (+ MCP Tools: Groq / OpenAI / OpenRouter) -> TTS (Deepgram Flux / Deepgram / Groq) -> Exotel Audio Out
-     ```
-   - `SYSTEM_PROMPT` (inbound) and `OUTBOUND_SYSTEM_PROMPT` (outbound) inject `customer_id`, `customer_phone_number`, `preferred_language`, `contact_preference`, `call_id`, and `call_purpose`. When `preferred_language` is set, the assistant uses it by default; otherwise it auto-detects and responds in the caller's spoken language and confirms saving it.
-   - During the call, `VoicePipeline` records user and assistant turns via `on_user_turn_stopped` and `on_assistant_turn_stopped` (along with the opening greeting). When the call ends, `main.py` persists `calls.transcript` and schedules background LLM summarization via `CallSummaryService.generate_summary`.
+API docs:
 
-3. **Call Completion Webhook (`GET` & `POST /api/v1/webhooks/call/status/{provider}`)**:
-   - Extracts parameters from query params (`GET`), form data, or JSON body (`POST`) via `app/helpers/webhook.py`.
-   - Normalizes provider status (`normalize_call_status`) and duration (`parse_call_duration`), and updates `call_status`, `duration`, `recording_url`, and `end_time`.
+- Swagger: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
 
-## API Endpoints
+## How a Call Works
 
-### Health, WebSocket & MCP
+```text
+Exotel audio
+  -> WebSocket
+  -> Voice activity detection
+  -> Speech-to-text
+  -> LLM
+  -> MCP tools
+  -> Text-to-speech
+  -> Exotel audio
+```
 
-| Method / Protocol | Path | Description |
-| --- | --- | --- |
-| `GET` | `/` | Root status (`{"message": "AI Voice Agent API is running"}`) |
-| `GET` | `/health` | Health check (`{"status": "ok"}`) |
-| `WS` | `/ws/{transport}` | Unified voice WebSocket endpoint (`exotel` for 8 kHz telephony, `local` for 16 kHz browser UI) |
-| `MOUNT` | `/mcp` | FastMCP HTTP endpoint exposing allowed CRM tools |
+The backend accepts Exotel voice audio through:
 
-### Customers (`/api/v1/customers`)
+```text
+/ws/exotel
+```
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `POST` | `/api/v1/customers/` | Create a customer (`phone_number`, optional `name`, `email`, `preferred_language`, `contact_preference`) |
-| `GET` | `/api/v1/customers/` | List customers with search (`search_query`), `customer_id`, `preferred_language`, `contact_preference`, sorting (`sort_by`, `sort_order`), and pagination (`page`, `limit`) |
-| `GET` | `/api/v1/customers/phone/{phone_number}` | Retrieve a customer by phone number |
-| `GET` | `/api/v1/customers/{customer_id}` | Retrieve a customer by UUID |
-| `PATCH` | `/api/v1/customers/{customer_id}` | Update customer `phone_number`, `name`, `email`, `preferred_language`, and/or `contact_preference` |
-| `DELETE` | `/api/v1/customers/{customer_id}` | Delete a customer (cascades to call records) |
+Local browser audio is available through:
 
-### Calls (`/api/v1/calls`)
+```text
+/ws/local
+```
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `POST` | `/api/v1/calls/` | Create a call record (supports optional `purpose`) |
-| `POST` | `/api/v1/calls/outbound` | Initiate an outbound Exotel call (`customer_id`, optional `purpose`) |
-| `GET` | `/api/v1/calls/` | List calls with optional filters (`search`, `call_status`, `call_direction`, `customer_id`, `telephony`, `page`, `limit`) |
-| `GET` | `/api/v1/calls/sid/{call_sid}` | Retrieve a call by telephony `call_sid` |
-| `GET` | `/api/v1/calls/customer/{customer_id}` | List all calls for a customer |
-| `GET` | `/api/v1/calls/{call_id}` | Retrieve a call by UUID (includes `transcript` and `summary`) |
-| `GET` | `/api/v1/calls/{call_id}/transcript` | Retrieve a call's `transcript`, `summary`, and `purpose` |
-| `POST` | `/api/v1/calls/{call_id}/summary` | Generate or regenerate the AI summary from the stored `transcript` |
-| `PATCH` | `/api/v1/calls/{call_id}` | Update `call_status`, `end_time`, `duration`, `purpose`, or `recording_url` |
-| `PATCH` | `/api/v1/calls/{call_id}/purpose` | Update the `purpose` of a call (exposed to the voice agent over MCP) |
-| `DELETE` | `/api/v1/calls/{call_id}` | Delete a call record |
+For inbound calls, the backend checks whether the caller already exists. If not, it creates a customer record.
 
-### Webhooks (`/api/v1/webhooks/call`)
+For outbound calls, use:
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/api/v1/webhooks/call/status/{provider}` | Update call status, duration, and recording URL from query params (`provider`: `exotel`, `twilio`, `plivo`, `telnyx`) |
-| `POST` | `/api/v1/webhooks/call/status/{provider}` | Same as `GET`, reading parameters from JSON body or form-encoded payload |
+```text
+POST /api/v1/calls/outbound
+```
 
-## Database Schema
+Example request body:
 
-- **`customers`**: `id` (UUID PK), `name` (nullable string), `phone_number` (unique indexed string, non-null), `email` (nullable string), `preferred_language` (nullable string), `contact_preference` (nullable string: `call`, `email`, `sms`), `created_at` (tz-aware), `updated_at` (tz-aware).
-- **`calls`**: `id` (UUID PK), `customer_id` (UUID FK -> `customers.id` with `ON DELETE CASCADE`), `call_sid` (unique indexed string), `telephony` (`exotel`, `twilio`, `plivo`, `telnyx`, `local`), `call_direction` (`inbound`, `outbound`), `from_number`, `to_number`, `call_status` (`initiated`, `ringing`, `connected`, `completed`, `failed`, `busy`, `not-answered`), `purpose` (nullable string), `transcript` (nullable JSON array of `{role, content, timestamp, interrupted}`), `summary` (nullable text), `start_time` (tz-aware), `end_time` (tz-aware, nullable), `duration` (nullable int), `recording_url` (nullable string), `created_at` (tz-aware), `updated_at` (tz-aware).
+```json
+{
+  "customer_id": "customer-uuid",
+  "purpose": "Follow-up call"
+}
+```
 
-## Verifying MCP Tool Discovery
+## API Routes
 
-With the FastAPI server running and `BASE_URL` configured in `.env`, verify MCP connectivity and inspect discovered tools from the backend root:
+### Customers
+
+```text
+POST   /api/v1/customers/
+GET    /api/v1/customers/
+GET    /api/v1/customers/phone/{phone_number}
+GET    /api/v1/customers/{customer_id}
+PATCH  /api/v1/customers/{customer_id}
+DELETE /api/v1/customers/{customer_id}
+```
+
+### Calls
+
+```text
+POST   /api/v1/calls/
+POST   /api/v1/calls/outbound
+GET    /api/v1/calls/
+GET    /api/v1/calls/sid/{call_sid}
+GET    /api/v1/calls/customer/{customer_id}
+GET    /api/v1/calls/{call_id}
+GET    /api/v1/calls/{call_id}/transcript
+POST   /api/v1/calls/{call_id}/summary
+PATCH  /api/v1/calls/{call_id}
+PATCH  /api/v1/calls/{call_id}/purpose
+DELETE /api/v1/calls/{call_id}
+```
+
+### Call Status Webhooks
+
+```text
+GET  /api/v1/webhooks/call/status/{provider}
+POST /api/v1/webhooks/call/status/{provider}
+```
+
+## MCP Tools
+
+The voice agent can use these tools during a call:
+
+- Search customer by phone number
+- Search customer by ID
+- Update customer details
+- Update call purpose
+
+Check MCP tools:
 
 ```bash
 python -m app.tools.mcp_client
 ```
 
-## Error Handling
+## Database Tables
 
-`main.py` maps domain, telephony, and database exceptions to JSON HTTP responses:
+### customers
 
-- `ValueError` / `SQLAlchemy DataError` -> `400 Bad Request`
-- `ResourceNotFoundError` -> `404 Not Found`
-- `ResourceConflictError` / `SQLAlchemy IntegrityError` -> `409 Conflict`
-- `ExternalTelephonyError` -> `502 Bad Gateway`
+- `id`
+- `name`
+- `phone_number`
+- `email`
+- `preferred_language`
+- `contact_preference`
+
+Phone numbers must be unique.
+
+### calls
+
+- `id`
+- `customer_id`
+- `call_sid`
+- `telephony`
+- `call_direction`
+- `call_status`
+- `purpose`
+- `duration`
+- `transcript`
+- `summary`
+- `recording_url`
+- `start_time`
+- `end_time`
+
+Deleting a customer also deletes all their call records.
+
+## Troubleshooting
+
+**Voice call does not start**
+
+Check:
+
+- LLM API key
+- STT API key
+- TTS API key
+- Provider names in `.env`
+- Exotel credentials
+
+**Exotel cannot connect**
+
+Make sure `BASE_URL` points to a public HTTPS/WSS URL.
+
+**Database error**
+
+Check `DATABASE_URL` and run:
+
+```bash
+alembic upgrade head
+```
+
+**MCP tools are missing**
+
+Check `ALLOWED_TOOLS` in your environment and restart the server.
